@@ -8,9 +8,15 @@ namespace RawPhotosSync;
 
 public partial class App : Application
 {
+    internal const string RuntimeFolder = "MICROSOFT_WINDOWSAPPRUNTIME_BASE_DIRECTORY";
     Window? _window;
 
-    public App() => InitializeComponent();
+    public App()
+    {
+        InitializeComponent();
+        // so that the Windows event log names the cause
+        UnhandledException += (_, e) => Environment.FailFast(e.Message, e.Exception);
+    }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
@@ -22,7 +28,7 @@ public partial class App : Application
     static void Main()
     {
         // a single exe unpacks WinUI into a folder of its own; this tells the Windows App SDK where
-        Environment.SetEnvironmentVariable("MICROSOFT_WINDOWSAPPRUNTIME_BASE_DIRECTORY", AppContext.BaseDirectory);
+        Environment.SetEnvironmentVariable(RuntimeFolder, AppContext.BaseDirectory);
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Start(p =>
         {

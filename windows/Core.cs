@@ -50,5 +50,10 @@ sealed class Core
     }
 
     /// <summary>Starts the program that an update put in this one's place.</summary>
-    public static void StartUpdated() => Process.Start(Environment.ProcessPath!, "--updated");
+    public static void StartUpdated()
+    {
+        var start = new ProcessStartInfo(Environment.ProcessPath!, "--updated");
+        start.Environment.Remove(App.RuntimeFolder);   // the new version unpacks into another one
+        Process.Start(start);
+    }
 }

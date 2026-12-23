@@ -18,6 +18,8 @@
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <EnableMsixTooling>true</EnableMsixTooling>
+    <!-- the usual name follows the exe's, and people may rename that -->
+    <ProjectPriFileName>resources.pri</ProjectPriFileName>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
