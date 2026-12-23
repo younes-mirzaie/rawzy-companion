@@ -33,7 +33,10 @@ final class Core: ObservableObject {
         process.arguments = ["-app", app.path] + (CommandLine.arguments.contains("--updated") ? ["-updated"] : [])
         process.standardInput = answers
         process.standardOutput = pages
-        do { try process.run() } catch { return stopped() }
+        do { try process.run() } catch {
+            stopped()
+            return
+        }
         let lines = pages.fileHandleForReading
         Task {
             do {
