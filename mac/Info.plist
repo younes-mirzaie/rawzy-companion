@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key><string>en-US</string>
+	<key>CFBundleExecutable</key><string>Raw Photos Sync</string>
+	<key>CFBundleIconFile</key><string>icon</string>
+	<key>CFBundleIdentifier</key><string>io.github.younes-mirzaie.rawphotossync</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleName</key><string>Raw Photos Sync</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>VERSION</string>
+	<key>CFBundleVersion</key><string>VERSION</string>
+	<key>LSMinimumSystemVersion</key><string>13.0</string>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSHumanReadableCopyright</key><string>Licensed under MPL-2.0</string>
+	<key>NSLocalNetworkUsageDescription</key><string>Raw Photos Sync finds your phone on this network and copies its raw photos.</string>
+</dict>
+</plist>

@@ -31,11 +31,18 @@ func safeName(s string) bool {
 	return s != "" && s != "." && s != ".." && !strings.ContainsAny(s, "/\\:\x00")
 }
 
-// syncTo copies every photo whose name isn't in the folder yet. A file that is there stays as it is
-// whatever its size, because photo editors write their changes into DNG files.
-func syncTo(folder string, p *phone, photos []photo) error {
+type progress struct {
+	done, total  int64
+	index, count int
+	name         string
+}
+
+// syncTo copies every photo whose name isn't in the folder yet and returns how many it copied. A
+// file that is there stays as it is whatever its size, because photo editors write their changes
+// into DNG files.
+func syncTo(folder string, p *phone, photos []photo, show func(progress)) (int, error) {
 	var todo []photo
-	var total int64
+	at := progress{}
 	for _, ph := range photos {
 		if !safeName(ph.Name) {
 			continue
@@ -43,49 +50,34 @@ func syncTo(folder string, p *phone, photos []photo) error {
 		if _, err := os.Lstat(filepath.Join(folder, ph.Name)); err == nil {
 			continue
 		} else if !os.IsNotExist(err) {
-			return errors.New("this folder can't be read. Move this program to another folder and run it from there")
+			return 0, errors.New("this folder can't be read. Move Raw Photos Sync to another folder and open it there")
 		}
 		todo = append(todo, ph)
-		total += ph.Size
+		at.total += ph.Size
 	}
-	fmt.Println()
-	if len(photos) == 0 {
-		fmt.Println("No raw photos on the phone yet.")
-		return nil
-	}
-	if len(todo) == 0 {
-		fmt.Printf("Up to date: %s.\n", count(len(photos)))
-		return nil
-	}
-	fmt.Printf("%s to copy, %s\n", count(len(todo)), size(total))
-	var done int64
+	at.count = len(todo)
 	last := time.Time{}
 	for i, ph := range todo {
-		show := func(n int) {
-			done += int64(n)
-			if time.Since(last) > 200*time.Millisecond || done == total {
+		at.index, at.name = i+1, ph.Name
+		err := copyOne(folder, p, ph, func(n int) {
+			at.done += int64(n)
+			if time.Since(last) > 200*time.Millisecond {
 				last = time.Now()
-				fmt.Printf("\r%3d%%  %d of %d  %s   ", done*100/max(total, 1), i+1, len(todo), ph.Name)
+				show(at)
 			}
-		}
-		if err := copyOne(folder, p, ph, show); err != nil {
-			fmt.Println()
-			if i > 0 {
-				fmt.Printf("%s copied.\n", count(i))
-			}
-			return err
+		})
+		if err != nil {
+			return i, err
 		}
 	}
-	fmt.Println()
-	fmt.Printf("Done: %s copied.\n", count(len(todo)))
-	return nil
+	return len(todo), nil
 }
 
 // copyOne writes to a .part file first, so a photo is only ever there whole.
 func copyOne(folder string, p *phone, ph photo, step func(int)) error {
 	cantWrite := func(err error) error {
 		if os.IsPermission(err) {
-			return errors.New("this folder can't be written to. Move this program to another folder, or allow it to save here, and run it again")
+			return errors.New("this folder can't be written to. Move Raw Photos Sync to another folder, or allow it to save here, then try again")
 		}
 		return errors.New("couldn't save " + ph.Name + ". Check that the drive has enough free space")
 	}

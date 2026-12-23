@@ -1,0 +1,38 @@
+<!-- This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+     If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/. -->
+<Window x:Class="RawPhotosSync.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Raw Photos Sync">
+    <Window.SystemBackdrop>
+        <MicaBackdrop />
+    </Window.SystemBackdrop>
+    <Grid RowDefinitions="Auto,*,Auto">
+        <TitleBar x:Name="Bar" Title="Raw Photos Sync">
+            <TitleBar.IconSource>
+                <ImageIconSource x:Name="BarIcon" />
+            </TitleBar.IconSource>
+        </TitleBar>
+
+        <ScrollViewer Grid.Row="1" Padding="24,12,24,24">
+            <StackPanel Spacing="16">
+                <StackPanel Spacing="4">
+                    <TextBlock x:Name="Heading" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="Wrap"
+                               AutomationProperties.HeadingLevel="Level1" AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock x:Name="Detail" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <ProgressBar x:Name="Bars" Maximum="1" AutomationProperties.Name="Progress" />
+                <TextBox x:Name="Answer" HorizontalAlignment="Left" Width="280" KeyDown="Answer_KeyDown" />
+                <Button x:Name="Go" MinWidth="112" Click="Go_Click" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <Grid Grid.Row="2" Padding="24,0,24,16" ColumnDefinitions="*,Auto" ColumnSpacing="16">
+            <TextBlock x:Name="Folder" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis"
+                       TextWrapping="NoWrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <TextBlock x:Name="VersionText" Grid.Column="1" Style="{ThemeResource CaptionTextBlockStyle}"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Grid>
+    </Grid>
+</Window>

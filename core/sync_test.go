@@ -4,8 +4,12 @@
 package main
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -40,8 +44,8 @@ func TestAddsOnlyWhatIsMissing(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "a.dng"), []byte("edited here"), 0o644)
 	l := []photo{{ID: "1", Name: "a.dng", Size: 5}, {ID: "2", Name: "b.dng", Size: 5, Date: 1700000000000}, {ID: "3", Name: "../c.dng", Size: 5}}
-	if err := syncTo(dir, fakePhone(t, false), l); err != nil {
-		t.Fatal(err)
+	if n, err := syncTo(dir, fakePhone(t, false), l, func(progress) {}); err != nil || n != 1 {
+		t.Fatal(n, err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "a.dng")); string(b) != "edited here" {
 		t.Fatal("replaced a file that was there")
@@ -61,7 +65,7 @@ func TestBrokenCopyLeavesNothing(t *testing.T) {
 	for _, short := range []bool{true, false} {
 		dir := t.TempDir()
 		size := int64(10)
-		if err := syncTo(dir, fakePhone(t, short), []photo{{ID: "1", Name: "a.dng", Size: size}}); !errors.Is(err, errStopped) {
+		if _, err := syncTo(dir, fakePhone(t, short), []photo{{ID: "1", Name: "a.dng", Size: size}}, func(progress) {}); !errors.Is(err, errStopped) {
 			t.Fatal(err)
 		}
 		if n := names(t, dir); len(n) != 0 {
@@ -82,8 +86,75 @@ func TestSilentPhone(t *testing.T) {
 	}))
 	defer s.Close()
 	defer close(quit)
-	if err := syncTo(t.TempDir(), &phone{base: s.URL}, []photo{{ID: "1", Name: "a.dng", Size: 10}}); !errors.Is(err, errStopped) {
+	if _, err := syncTo(t.TempDir(), &phone{base: s.URL}, []photo{{ID: "1", Name: "a.dng", Size: 10}}, func(progress) {}); !errors.Is(err, errStopped) {
 		t.Fatal(err)
+	}
+}
+
+// helloPhone answers like the phone does for one paired token.
+func helloPhone(t *testing.T, address, token string) (sawToken *bool) {
+	l, err := net.Listen("tcp", address)
+	if err != nil {
+		t.Skip("this system has no ", address)
+	}
+	sawToken = new(bool)
+	s := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		*sawToken = *sawToken || r.Header.Get("Cookie") != ""
+		key := sha256.Sum256([]byte(token))
+		who := sha256.Sum256(key[:])
+		proof := ""
+		if r.URL.Query().Get("who") == hex.EncodeToString(who[:8]) {
+			m := hmac.New(sha256.New, key[:])
+			m.Write([]byte(r.URL.Query().Get("nonce")))
+			proof = hex.EncodeToString(m.Sum(nil))
+		}
+		fmt.Fprintf(w, `{"app":"Raw Photos","proof":%q}`, proof)
+	})}
+	go s.Serve(l)
+	t.Cleanup(func() { s.Close() })
+	return
+}
+
+func TestScanFindsThePairedPhone(t *testing.T) {
+	_, port, _ := net.SplitHostPort(freeAddress(t))
+	other := helloPhone(t, "127.0.0.21:"+port, "someone else's")
+	helloPhone(t, "127.0.0.22:"+port, "mine")
+	hosts := []string{"127.0.0.20", "127.0.0.21", "127.0.0.22"}
+	var known []string
+	for _, p := range scan(hosts, port, "mine", time.Second) {
+		if p.known {
+			known = append(known, p.base)
+		}
+	}
+	if len(known) != 1 || known[0] != "http://127.0.0.22:"+port {
+		t.Fatal(known)
+	}
+	for _, p := range scan(hosts, port, "", time.Second) {
+		if p.known {
+			t.Fatal("known without a token")
+		}
+	}
+	if *other {
+		t.Fatal("sent the token to another phone")
+	}
+}
+
+func freeAddress(t *testing.T) string {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	return l.Addr().String()
+}
+
+func TestAround(t *testing.T) {
+	for in, want := range map[string]int{"192.168.1.20/24": 253, "192.168.4.1/22": 1021, "10.1.2.3/8": 253, "172.20.10.2/28": 13, "10.0.0.1/32": 0} {
+		ip, n, _ := net.ParseCIDR(in)
+		n.IP = ip
+		if got := around(n); len(got) != want {
+			t.Errorf("%s: %d", in, len(got))
+		}
 	}
 }
 
