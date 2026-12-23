@@ -24,7 +24,7 @@ public partial class App : Application
         // a single exe unpacks WinUI into a folder of its own; this tells the Windows App SDK where
         Environment.SetEnvironmentVariable("MICROSOFT_WINDOWSAPPRUNTIME_BASE_DIRECTORY", AppContext.BaseDirectory);
         WinRT.ComWrappersSupport.InitializeComWrappers();
-        Start(_ =>
+        Start(p =>
         {
             SynchronizationContext.SetSynchronizationContext(
                 new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
