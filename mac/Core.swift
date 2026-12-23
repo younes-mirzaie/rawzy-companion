@@ -7,10 +7,11 @@ import AppKit
 struct Page: Decodable {
     var title = "Starting"
     var detail = ""
-    var problem = false
     var busy = true
     var progress = -1.0
     var ask = ""
+    var hint = ""
+    var error = ""
     var digits = false
     var button = ""
     var restart = false
@@ -67,7 +68,7 @@ final class Core: ObservableObject {
 
     private func stopped() {
         guard !page.restart else { return }
-        page = Page(title: "Raw Photos Sync stopped", detail: "Quit it and open it again.", problem: true, busy: false,
+        page = Page(title: "Raw Photos Sync stopped", detail: "Quit it and open it again.", busy: false,
                     folder: page.folder, version: page.version)
     }
 

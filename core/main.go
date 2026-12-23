@@ -23,10 +23,11 @@ var version = "0.0.0"
 type view struct {
 	Title    string  `json:"title"`
 	Detail   string  `json:"detail"`
-	Problem  bool    `json:"problem"`  // the title says what went wrong
 	Busy     bool    `json:"busy"`     // working, with no known end
 	Progress float64 `json:"progress"` // 0 to 1 while copying, otherwise -1
 	Ask      string  `json:"ask"`      // label of a text box to show, or empty
+	Hint     string  `json:"hint"`     // example of what to type
+	Error    string  `json:"error"`    // what was wrong with the last answer
 	Digits   bool    `json:"digits"`   // the text box takes the six digit code
 	Button   string  `json:"button"`   // or empty
 	Restart  bool    `json:"restart"`  // updated: start the program again and close this one

@@ -41,7 +41,7 @@ public sealed partial class MainWindow : Window
     void Show(View? v)
     {
         if (_view.Restart) return;
-        v ??= new View("Raw Photos Sync stopped", "Close it and open it again.", Problem: true, Folder: _view.Folder, Version: _view.Version);
+        v ??= new View("Raw Photos Sync stopped", "Close it and open it again.", Folder: _view.Folder, Version: _view.Version);
         bool newQuestion = v.Ask != "" && (v.Ask != _view.Ask || _view.Button == "");
         _view = v;
         if (v.Restart)
@@ -57,14 +57,17 @@ public sealed partial class MainWindow : Window
         Bars.Value = Math.Max(v.Progress, 0);
         Bars.Visibility = Seen(v.Busy || v.Progress >= 0);
         Answer.Header = v.Ask;
-        Answer.Visibility = Seen(v.Ask != "");
+        Answer.PlaceholderText = v.Hint;
+        Question.Visibility = Seen(v.Ask != "");
+        Wrong.Text = v.Error;
+        Wrong.Visibility = Seen(v.Error != "");
         Answer.InputScope = new InputScope { Names = { new InputScopeName(v.Digits ? InputScopeNameValue.Number : InputScopeNameValue.Url) } };
         Go.Content = v.Button;
         Go.Visibility = Seen(v.Button != "");
         Go.Style = (Style)Application.Current.Resources[v.Ask != "" ? "AccentButtonStyle" : "DefaultButtonStyle"];
-        Folder.Text = v.Folder == "" ? "" : "Photos go to " + v.Folder;
+        Folder.Text = v.Folder == "" ? "" : "Photos go to " + (Path.GetFileName(v.Folder) is { Length: > 0 } name ? name : v.Folder);
         ToolTipService.SetToolTip(Folder, v.Folder);
-        VersionText.Text = v.Version;
+        VersionText.Text = v.Version == "" ? "" : "Version " + v.Version;
         if (newQuestion) Answer.Text = "";
         if (v.Digits) { Answer.Focus(FocusState.Programmatic); Answer.SelectAll(); }
         else if (v.Button != "") Go.Focus(FocusState.Programmatic);

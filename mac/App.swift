@@ -41,10 +41,17 @@ struct Content: View {
                 ProgressView(value: min(page.progress, 1))
             }
             if !page.ask.isEmpty {
-                TextField(page.ask, text: $answer)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 280)
-                    .focused($typing)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(page.ask)
+                    TextField(page.ask, text: $answer, prompt: Text(page.hint))
+                        .textFieldStyle(.roundedBorder)
+                        .labelsHidden()
+                        .frame(width: 280)
+                        .focused($typing)
+                    if !page.error.isEmpty {
+                        Text(page.error).font(.callout).foregroundStyle(.red)
+                    }
+                }
             }
             if !page.button.isEmpty {
                 Button(page.button) { core.reply(page.ask.isEmpty ? "" : answer) }
@@ -52,15 +59,15 @@ struct Content: View {
             }
             Spacer(minLength: 0)
             HStack {
-                Text(page.folder.isEmpty ? "" : "Photos go to \(page.folder)")
+                Text(page.folder.isEmpty ? "" : "Photos go to \(FileManager.default.displayName(atPath: page.folder))")
                     .lineLimit(1).truncationMode(.middle).help(page.folder)
                 Spacer()
-                Text(page.version)
+                Text(page.version.isEmpty ? "" : "Version \(page.version)")
             }
             .font(.caption).foregroundStyle(.secondary)
         }
         .padding(20)
-        .frame(width: 440, height: 270, alignment: .topLeading)
+        .frame(width: 440, height: 290, alignment: .topLeading)
         .onChange(of: page.ask) { _ in
             answer = ""
             typing = page.digits

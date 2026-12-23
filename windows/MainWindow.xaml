@@ -23,7 +23,11 @@
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
                 <ProgressBar x:Name="Bars" Maximum="1" AutomationProperties.Name="Progress" />
-                <TextBox x:Name="Answer" HorizontalAlignment="Left" Width="280" KeyDown="Answer_KeyDown" />
+                <StackPanel x:Name="Question" Spacing="4">
+                    <TextBox x:Name="Answer" HorizontalAlignment="Left" Width="280" KeyDown="Answer_KeyDown" />
+                    <TextBlock x:Name="Wrong" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"
+                               Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                </StackPanel>
                 <Button x:Name="Go" MinWidth="112" Click="Go_Click" />
             </StackPanel>
         </ScrollViewer>

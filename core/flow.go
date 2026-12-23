@@ -29,7 +29,7 @@ func (s *screen) run() {
 	v := view{Button: "Sync again"}
 	switch {
 	case err != nil:
-		v.Title, v.Detail, v.Problem, v.Button = "Sync stopped", sentence(err), true, "Try again"
+		v.Title, v.Detail, v.Button = "Sync stopped", sentence(err), "Try again"
 		if copied > 0 {
 			v.Detail = count(copied) + " copied. " + v.Detail
 		}
@@ -63,7 +63,7 @@ func (s *screen) connect(cfg *config) *phone {
 				return p
 			}
 		}
-		v := view{Title: "The phone wasn't found", Button: "Look again", Ask: "Phone address, if looking doesn't help", Problem: true,
+		v := view{Title: "The phone wasn't found", Button: "Look again", Ask: "Phone address (optional)", Hint: "192.168.1.20",
 			Detail: "Open Raw Photos on the phone and turn on Web access. The phone and this computer must be on the same Wi-Fi."}
 		if runtime.GOOS == "darwin" {
 			v.Detail += " Also check that Raw Photos Sync is allowed in System Settings, Privacy & Security, Local Network."
@@ -84,6 +84,6 @@ func (s *screen) pairWith(p *phone) error {
 		if err == nil || errors.Is(err, errUnreachable) {
 			return err
 		}
-		v.Problem, v.Detail = true, sentence(err)
+		v.Error = sentence(err)
 	}
 }
