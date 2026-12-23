@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -166,5 +167,20 @@ func TestAddresses(t *testing.T) {
 		if got, _ := baseURL(in); got != want {
 			t.Errorf("%q: %q", in, got)
 		}
+	}
+}
+
+func TestClosingMidCopy(t *testing.T) {
+	defer func() { closing, stopCopying = context.WithCancel(context.Background()) }()
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write(make([]byte, 1000))
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	defer s.Close()
+	dir := t.TempDir()
+	_, err := syncTo(dir, &phone{base: s.URL}, []photo{{ID: "1", Name: "a.dng", Size: 2000}}, func(progress) { stopCopying() })
+	if err == nil || len(names(t, dir)) != 0 {
+		t.Fatal(err, names(t, dir))
 	}
 }

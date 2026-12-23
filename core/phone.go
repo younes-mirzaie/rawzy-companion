@@ -122,7 +122,7 @@ func (p *phone) pair(code string) error {
 
 // copyTo writes one photo to w and reports each step's byte count.
 func (p *phone) copyTo(w io.Writer, ph photo, step func(int)) error {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(closing)
 	defer cancel()
 	a, err := p.do(ctx, "GET", "/raw/"+url.PathEscape(ph.ID), "")
 	if err != nil {

@@ -109,7 +109,7 @@ func scan(hosts []string, port, token string, wait time.Duration) (found []*phon
 	next := make(chan string)
 	var lock sync.Mutex
 	var all sync.WaitGroup
-	for i := 0; i < 128; i++ {
+	for i := 0; i < 512; i++ {
 		all.Add(1)
 		go func() {
 			defer all.Done()

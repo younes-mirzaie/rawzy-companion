@@ -21,6 +21,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(Bar);
+        AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
         string icon = Path.Combine(AppContext.BaseDirectory, "icon.ico");
         AppWindow.SetIcon(icon);
         BarIcon.ImageSource = new BitmapImage(new Uri(icon));

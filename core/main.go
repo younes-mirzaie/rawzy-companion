@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // version is set by the build from ../VERSION.
@@ -73,7 +74,11 @@ func main() {
 				s.answers <- m.Text
 			}
 		}
-		os.Exit(0) // the window is gone
+		// the window is gone; a drive that hangs doesn't keep this running
+		time.AfterFunc(5*time.Second, func() { os.Exit(0) })
+		stopCopying()
+		copying.Lock()
+		os.Exit(0)
 	}()
 	s.put(view{Title: "Starting", Busy: true, Progress: -1})
 	cleanUp(*app)

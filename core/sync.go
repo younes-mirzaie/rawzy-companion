@@ -4,11 +4,13 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -73,6 +75,13 @@ func syncTo(folder string, p *phone, photos []photo, show func(progress)) (int, 
 	return len(todo), nil
 }
 
+// closing ends when the window closes; copying is held while there is a .part file, so that closing
+// can wait for its removal.
+var (
+	closing, stopCopying = context.WithCancel(context.Background())
+	copying              sync.Mutex
+)
+
 // copyOne writes to a .part file first, so a photo is only ever there whole.
 func copyOne(folder string, p *phone, ph photo, step func(int)) error {
 	cantWrite := func(err error) error {
@@ -81,6 +90,8 @@ func copyOne(folder string, p *phone, ph photo, step func(int)) error {
 		}
 		return errors.New("couldn't save " + ph.Name + ". Check that the drive has enough free space")
 	}
+	copying.Lock()
+	defer copying.Unlock()
 	to := filepath.Join(folder, ph.Name)
 	part := to + ".part"
 	f, err := os.Create(part)
