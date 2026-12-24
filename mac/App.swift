@@ -13,6 +13,9 @@ struct RawPhotosSync: App {
             Content(core: core)
         }
         .windowResizability(.contentSize)
+        Settings {
+            Options(core: core)
+        }
     }
 }
 
@@ -72,28 +75,81 @@ struct Content: View {
                 }
             }
             Spacer(minLength: 0)
-            VStack(alignment: .leading, spacing: 4) {
+            HStack {
                 if !page.folder.isEmpty {
-                    HStack {
-                        Text("Photos go to \(FileManager.default.displayName(atPath: page.folder))")
-                            .lineLimit(1).truncationMode(.middle).help(page.folder)
-                        Button("Change") { core.chooseFolder() }
-                            .buttonStyle(.link).accessibilityLabel("Change the photo folder")
-                    }
+                    Text("Photos go to \(FileManager.default.displayName(atPath: page.folder))")
+                        .lineLimit(1).truncationMode(.middle).help(page.folder)
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                HStack {
-                    Text(page.version.isEmpty ? "" : "Version \(page.version)")
-                    Link("Open source, Mozilla Public License 2.0",
-                         destination: URL(string: "https://github.com/younes-mirzaie/homebrews-windows/tree/main/raw-photos")!)
-                }
+                Spacer()
+                SettingsButton()
             }
-            .font(.caption).foregroundStyle(.secondary)
         }
         .padding(20)
         .frame(width: 460, height: 380, alignment: .topLeading)
         .onChange(of: page.ask) { _ in
             answer = ""
             typing = page.digits
+        }
+    }
+}
+
+struct SettingsButton: View {
+    var body: some View {
+        Group {
+            if #available(macOS 14, *) {
+                SettingsLink { label }
+            } else {
+                Button { NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) } label: { label }
+            }
+        }
+        .buttonStyle(.borderless).help("Settings")
+    }
+
+    private var label: some View { Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly) }
+}
+
+struct Options: View {
+    @ObservedObject var core: Core
+    @State private var unlinking = false
+
+    var body: some View {
+        let page = core.page
+        Form {
+            Section {
+                LabeledContent {
+                    Button("Change…") { core.chooseFolder() }.accessibilityLabel("Change the photo folder")
+                } label: {
+                    Text("Photo folder")
+                    Text(page.folder.isEmpty ? "Not chosen yet" : page.folder)
+                }
+                LabeledContent {
+                    if !page.phone.isEmpty { Button("Unlink…") { unlinking = true } }
+                } label: {
+                    Text("Linked phone")
+                    Text(page.phone.isEmpty ? "None" : "Last found at \(page.phone)")
+                }
+                Toggle(isOn: Binding(get: { page.updates }, set: { core.setUpdates($0) })) {
+                    Text("Update automatically")
+                    Text("Gets new versions from GitHub when the app opens.")
+                }
+            } footer: {
+                HStack {
+                    Text(page.version.isEmpty ? "" : "Version \(page.version)")
+                    Link("Open source, Mozilla Public License 2.0",
+                         destination: URL(string: "https://github.com/younes-mirzaie/homebrews-windows/tree/main/raw-photos")!)
+                    Spacer()
+                }
+                .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 460)
+        .fixedSize(horizontal: false, vertical: true)
+        .confirmationDialog("Unlink this phone?", isPresented: $unlinking) {
+            Button("Unlink phone", role: .destructive) { core.unlink() }
+        } message: {
+            Text("This Mac stops syncing until you link a phone again. Your copied photos stay. It stays in the phone's list until you unlink it there too.")
         }
     }
 }

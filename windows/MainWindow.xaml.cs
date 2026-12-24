@@ -17,7 +17,7 @@ public sealed partial class MainWindow : Window
     Core? _core;
     View _view = new("");
     int _run;
-    bool _choosing;
+    bool _changing;
 
     public MainWindow()
     {
@@ -37,37 +37,42 @@ public sealed partial class MainWindow : Window
             p.PreferredMinimumHeight = (int)(320 * scale);
         }
 
-        Start(null);
+        Start();
     }
 
-    void Start(string? folder)
+    void Start(params string[] change)
     {
-        Show(new View("Starting", Busy: true));
+        Show(new View("Starting", Busy: true, Folder: _view.Folder, Phone: _view.Phone, Updates: _view.Updates, Version: _view.Version));
         int run = ++_run;   // an earlier core may still have something to say
-        try { _core = new Core(folder, v => DispatcherQueue.TryEnqueue(() => { if (run == _run) Show(v); })); }
+        try { _core = new Core(change, v => DispatcherQueue.TryEnqueue(() => { if (run == _run) Show(v); })); }
         catch (System.ComponentModel.Win32Exception) { Show(null); }
     }
 
     /// <summary>Lets the person choose the folder and starts over with it.</summary>
     async Task ChooseFolderAsync()
     {
-        if (_choosing || _view.Restart) return;
-        _choosing = true;
+        if (_changing || _view.Restart) return;
+        _changing = true;
         try
         {
             var picked = await new FolderPicker(AppWindow.Id) { CommitButtonText = "Choose folder" }.PickSingleFolderAsync();
-            if (picked == null || _view.Restart) return;
-            _run++;
-            if (_core != null) await _core.StopAsync();
-            Start(picked.Path);
+            if (picked != null) await StartOverAsync("-folder", picked.Path);
         }
-        finally { _choosing = false; }
+        finally { _changing = false; }
+    }
+
+    async Task StartOverAsync(params string[] change)
+    {
+        if (_view.Restart) return;
+        _run++;
+        if (_core != null) await _core.StopAsync();
+        Start(change);
     }
 
     void Show(View? v)
     {
         if (_view.Restart) return;
-        v ??= new View("Raw Photos Sync stopped", "Close it and open it again.", Folder: _view.Folder, Version: _view.Version);
+        v ??= new View("Raw Photos Sync stopped", "Close it and open it again.", Folder: _view.Folder, Phone: _view.Phone, Updates: _view.Updates, Version: _view.Version);
         bool newQuestion = v.Ask != "" && v.Ask != _view.Ask;
         _view = v;
         if (v.Restart)
@@ -94,8 +99,10 @@ public sealed partial class MainWindow : Window
         Go.Visibility = Seen(v.Button != "");
         Go.Style = (Style)Application.Current.Resources[v.Ask != "" || v.Pick ? "AccentButtonStyle" : "DefaultButtonStyle"];
         Folder.Text = v.Folder == "" ? "" : "Photos go to " + (Path.GetFileName(v.Folder) is { Length: > 0 } name ? name : v.Folder);
-        Place.Visibility = Seen(v.Folder != "");
-        ToolTipService.SetToolTip(Folder, v.Folder);
+        FolderPath.Text = v.Folder == "" ? "Not chosen yet" : v.Folder;
+        Phone.Text = v.Phone == "" ? "None" : "Last found at " + v.Phone;
+        Unlink.Visibility = Seen(v.Phone != "");
+        if (Settings.Visibility == Visibility.Collapsed) AutoUpdate.IsOn = v.Updates;   // while they are open, the person's choice counts
         VersionText.Text = v.Version == "" ? "" : "Version " + v.Version;
         if (newQuestion) Answer.Text = "";
         if (v.Digits) { Answer.Focus(FocusState.Programmatic); Answer.SelectAll(); }
@@ -117,6 +124,33 @@ public sealed partial class MainWindow : Window
     }
 
     async void Change_Click(object sender, RoutedEventArgs e) => await ChooseFolderAsync();
+
+    void Settings_Click(object sender, RoutedEventArgs e) => ShowSettings(true);
+
+    void Bar_BackRequested(TitleBar sender, object args) => ShowSettings(false);
+
+    void ShowSettings(bool yes)
+    {
+        Settings.Visibility = Seen(yes);
+        Sync.Visibility = Foot.Visibility = Seen(!yes);
+        Bar.IsBackButtonVisible = yes;
+    }
+
+    async void Unlink_Click(object sender, RoutedEventArgs e)
+    {
+        UnlinkFlyout.Hide();
+        if (_changing) return;
+        _changing = true;
+        try { await StartOverAsync("-unlink"); }
+        finally { _changing = false; }
+    }
+
+    void AutoUpdate_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (Settings.Visibility == Visibility.Collapsed) return;   // Show set it
+        _view = _view with { Updates = AutoUpdate.IsOn };
+        _core?.SetUpdates(AutoUpdate.IsOn);
+    }
 
     void Answer_KeyDown(object sender, KeyRoutedEventArgs e)
     {

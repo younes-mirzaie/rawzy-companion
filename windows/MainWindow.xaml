@@ -8,13 +8,13 @@
         <MicaBackdrop />
     </Window.SystemBackdrop>
     <Grid RowDefinitions="Auto,*,Auto">
-        <TitleBar x:Name="Bar" Title="Raw Photos Sync">
+        <TitleBar x:Name="Bar" Title="Raw Photos Sync" BackRequested="Bar_BackRequested">
             <TitleBar.IconSource>
                 <ImageIconSource x:Name="BarIcon" />
             </TitleBar.IconSource>
         </TitleBar>
 
-        <ScrollViewer Grid.Row="1" Padding="24,12,24,24">
+        <ScrollViewer x:Name="Sync" Grid.Row="1" Padding="24,12,24,24">
             <StackPanel Spacing="16">
                 <StackPanel Spacing="4">
                     <TextBlock x:Name="Heading" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="Wrap"
@@ -43,19 +43,68 @@
             </StackPanel>
         </ScrollViewer>
 
-        <StackPanel Grid.Row="2" Padding="24,0,24,16" Spacing="4">
-            <Grid x:Name="Place" ColumnDefinitions="Auto,Auto" ColumnSpacing="8">
-                <TextBlock x:Name="Folder" MaxWidth="320" VerticalAlignment="Center" Style="{ThemeResource CaptionTextBlockStyle}"
-                           TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <HyperlinkButton Grid.Column="1" Content="Change" FontSize="12" Padding="4,2" Click="Change_Click"
-                                 AutomationProperties.Name="Change the photo folder" />
-            </Grid>
-            <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="8">
-                <TextBlock x:Name="VersionText" VerticalAlignment="Center" Style="{ThemeResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <HyperlinkButton Grid.Column="1" Content="Open source, Mozilla Public License 2.0" FontSize="12" Padding="4,2"
-                                 NavigateUri="https://github.com/younes-mirzaie/homebrews-windows/tree/main/raw-photos" />
-            </Grid>
-        </StackPanel>
+        <Grid x:Name="Foot" Grid.Row="2" Padding="24,0,16,12" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock x:Name="Folder" VerticalAlignment="Center" Style="{ThemeResource CaptionTextBlockStyle}"
+                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Button x:Name="OpenSettings" Grid.Column="1" Width="40" Height="36" Padding="0" Background="Transparent" BorderThickness="0"
+                    Click="Settings_Click" AutomationProperties.Name="Settings" ToolTipService.ToolTip="Settings">
+                <FontIcon Glyph="&#xE713;" FontSize="16" />
+            </Button>
+        </Grid>
+
+        <ScrollViewer x:Name="Settings" Grid.Row="1" Grid.RowSpan="2" Padding="24,12,24,24" Visibility="Collapsed">
+            <StackPanel Spacing="4">
+                <StackPanel.Resources>
+                    <Style x:Key="Card" TargetType="Grid">
+                        <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+                        <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                        <Setter Property="BorderThickness" Value="1" />
+                        <Setter Property="CornerRadius" Value="4" />
+                        <Setter Property="Padding" Value="16,12" />
+                        <Setter Property="MinHeight" Value="68" />
+                        <Setter Property="ColumnSpacing" Value="16" />
+                    </Style>
+                    <Style x:Key="Note" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </Style>
+                </StackPanel.Resources>
+                <TextBlock Text="Settings" Style="{ThemeResource SubtitleTextBlockStyle}" Margin="0,0,0,12" AutomationProperties.HeadingLevel="Level1" />
+                <Grid Style="{StaticResource Card}" ColumnDefinitions="*,Auto">
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Photo folder" />
+                        <TextBlock x:Name="FolderPath" Style="{StaticResource Note}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="Change" Click="Change_Click" AutomationProperties.Name="Change the photo folder" />
+                </Grid>
+                <Grid Style="{StaticResource Card}" ColumnDefinitions="*,Auto">
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Linked phone" />
+                        <TextBlock x:Name="Phone" Style="{StaticResource Note}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button x:Name="Unlink" Grid.Column="1" Content="Unlink">
+                        <Button.Flyout>
+                            <Flyout x:Name="UnlinkFlyout">
+                                <StackPanel MaxWidth="280" Spacing="12">
+                                    <TextBlock TextWrapping="Wrap" Text="This computer stops syncing until you link a phone again. Your copied photos stay. It stays in the phone's list until you unlink it there too." />
+                                    <Button Content="Unlink phone" Click="Unlink_Click" />
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                </Grid>
+                <Grid Style="{StaticResource Card}" ColumnDefinitions="*,Auto">
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Update automatically" />
+                        <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="Gets new versions from GitHub when the app opens." />
+                    </StackPanel>
+                    <ToggleSwitch x:Name="AutoUpdate" Grid.Column="1" MinWidth="0" Toggled="AutoUpdate_Toggled" AutomationProperties.Name="Update automatically" />
+                </Grid>
+                <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="8" Margin="0,8,0,0">
+                    <TextBlock x:Name="VersionText" VerticalAlignment="Center" Style="{StaticResource Note}" />
+                    <HyperlinkButton Grid.Column="1" Content="Open source, Mozilla Public License 2.0" FontSize="12" Padding="4,2"
+                                     NavigateUri="https://github.com/younes-mirzaie/homebrews-windows/tree/main/raw-photos" />
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
     </Grid>
 </Window>

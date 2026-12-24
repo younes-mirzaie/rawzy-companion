@@ -12,10 +12,11 @@ folder it is in, or one you choose.
    phone and the computer are both on.
 
 You can also install it: put it in Applications on a Mac, or anywhere on Windows, and choose the
-photo folder in the app. Change next to the folder's name chooses another one at any time. The folder
-is the same for every copy of the app on that computer.
+photo folder in the app. The folder is the same for every copy of the app on that computer.
 
-To unlink a computer, open Web access on the phone and tap Unlink next to its name.
+Settings (the gear) has the photo folder, the linked phone and automatic updates. Unlink there makes
+the computer forget the phone. To remove the computer from the phone's list too, open Web access on
+the phone and tap Unlink next to its name.
 
 It adds the photos whose names aren't in the folder yet. It never replaces or deletes a file, so
 edits saved into a DNG are safe. A photo you delete from the folder is copied again next time, unless
@@ -35,9 +36,10 @@ The app isn't signed, so the first start needs an extra step:
 - **Linking**: the QR code holds a new key and the computer's name. The phone keeps only a fingerprint
   of the key, and the computer finds the phone by asking for proof that it knows it.
 - **GitHub**: each time it opens, it looks for a newer version in this project's releases, checks the
-  download against the checksum GitHub lists, and replaces itself. Without internet it just syncs.
+  download against the checksum GitHub lists, and replaces itself. Without internet it just syncs. With automatic updates off, it
+  doesn't contact GitHub.
 
-The address, pairing and photo folder are kept in your user settings folder (`Raw Photos Sync/settings.json`).
+The address, pairing, photo folder and update setting are kept in your user settings folder (`Raw Photos Sync/settings.json`).
 
 ## Building
 

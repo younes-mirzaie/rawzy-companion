@@ -19,13 +19,13 @@ import (
 )
 
 // run syncs once and waits for the person to ask for the next time.
-func (s *screen) run(cfg *config) {
+func (s *screen) run() {
 	// a folder on a drive that isn't there must not be made anew somewhere else
 	if i, err := os.Stat(s.folder); err != nil || !i.IsDir() {
 		s.ask(view{Title: "The photo folder isn't there", Detail: "Connect the drive it is on, or choose another folder.", Button: "Try again"})
 		return
 	}
-	p := s.connect(cfg)
+	p := s.connect()
 	s.put(view{Title: "Looking for new photos", Busy: true, Progress: -1})
 	photos, err := p.list()
 	var copied int
@@ -73,7 +73,8 @@ func localNetworkHint() string {
 }
 
 // connect finds the linked phone, or links one, and remembers it for next time.
-func (s *screen) connect(cfg *config) *phone {
+func (s *screen) connect() *phone {
+	cfg := s.cfg
 	for typed := ""; ; {
 		var p *phone
 		if cfg.Token != "" {
@@ -93,8 +94,8 @@ func (s *screen) connect(cfg *config) *phone {
 		if p == nil || !p.known {
 			p = s.link(p)
 		}
-		cfg.Address, cfg.Token = strings.TrimPrefix(p.base, "http://"), p.token
-		cfg.save() // when it can't, the phone has to be linked again next time
+		// when it can't be kept, the phone has to be linked again next time
+		cfg.change(func() { cfg.Address, cfg.Token = strings.TrimPrefix(p.base, "http://"), p.token })
 		return p
 	}
 }

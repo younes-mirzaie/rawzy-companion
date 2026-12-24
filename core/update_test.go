@@ -48,7 +48,7 @@ func serveRelease(t *testing.T, tag string, zipped []byte, digest string) {
 func TestUpdate(t *testing.T) {
 	defer func(v string) { version = v }(version)
 	version = "0.3.0"
-	quiet := &screen{show: func(view) {}}
+	quiet := &screen{cfg: &config{}, show: func(view) {}}
 	file, bundle := zipOf(t, "Raw Photos Sync.exe"), zipOf(t, "Raw Photos Sync.app/Contents/Info.plist", "Raw Photos Sync.app/Contents/MacOS/x")
 	sum := func(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
 	for name, c := range map[string]struct {

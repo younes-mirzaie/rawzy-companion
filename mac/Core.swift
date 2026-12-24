@@ -18,6 +18,8 @@ struct Page: Decodable {
     var button = ""
     var restart = false
     var folder = ""
+    var phone = ""
+    var updates = true
     var version = ""
 }
 
@@ -32,17 +34,17 @@ final class Core: ObservableObject {
 
     init() {
         signal(SIGPIPE, SIG_IGN)  // answering a core that ended is no reason to quit
-        start(folder: nil)
+        start()
     }
 
-    private func start(folder: String?) {
+    private func start(_ change: [String] = []) {
         run += 1  // an earlier core may still have something to say
         let run = run
         process = Process()
         answers = Pipe()
         let pages = Pipe()
         process.executableURL = Bundle.main.url(forAuxiliaryExecutable: "sync-core")
-        process.arguments = ["-app", app.path] + (folder.map { ["-folder", $0] } ?? []) + (CommandLine.arguments.contains("--updated") ? ["-updated"] : [])
+        process.arguments = ["-app", app.path] + change + (CommandLine.arguments.contains("--updated") ? ["-updated"] : [])
         process.standardInput = answers
         process.standardOutput = pages
         do { try process.run() } catch {
@@ -62,8 +64,18 @@ final class Core: ObservableObject {
     }
 
     func reply(_ text: String) {
-        guard !page.button.isEmpty, let line = try? JSONEncoder().encode(["text": text]) else { return }
+        guard !page.button.isEmpty else { return }
         page.button = ""  // one answer for each question
+        send(["text": text])
+    }
+
+    func setUpdates(_ on: Bool) {
+        page.updates = on
+        send(["updates": on])
+    }
+
+    private func send<T: Encodable>(_ message: [String: T]) {
+        guard let line = try? JSONEncoder().encode(message) else { return }
         try? answers.fileHandleForWriting.write(contentsOf: line + Data("\n".utf8))
     }
 
@@ -75,14 +87,24 @@ final class Core: ObservableObject {
         panel.canCreateDirectories = true
         panel.prompt = "Choose"
         panel.message = "Choose the folder for your raw photos."
-        guard panel.runModal() == .OK, let folder = panel.url, !page.restart else { return }
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        startOver(["-folder", folder.path])
+    }
+
+    func unlink() { startOver(["-unlink"]) }
+
+    /// Ends the core and starts it again with a changed setting.
+    private func startOver(_ change: [String]) {
+        guard !page.restart else { return }
         let old = process
         run += 1
-        page = Page(folder: folder.path, version: page.version)
+        let run = run
+        page = Page(folder: page.folder, phone: page.phone, updates: page.updates, version: page.version)
         try? answers.fileHandleForWriting.close()  // it removes a half copied photo, then ends
         Task {
             await Task.detached { if old.isRunning { old.waitUntilExit() } }.value
-            start(folder: folder.path)
+            guard run == self.run else { return }  // another change came after this one
+            start(change)
         }
     }
 
@@ -100,7 +122,7 @@ final class Core: ObservableObject {
     private func stopped() {
         guard !page.restart else { return }
         page = Page(title: "Raw Photos Sync stopped", detail: "Quit it and open it again.", busy: false,
-                    folder: page.folder, version: page.version)
+                    folder: page.folder, phone: page.phone, updates: page.updates, version: page.version)
     }
 
     /// The app's own place. macOS runs a downloaded app from a hidden copy until it is allowed or

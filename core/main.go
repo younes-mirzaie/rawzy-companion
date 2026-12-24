@@ -34,11 +34,14 @@ type view struct {
 	Pick     bool    `json:"pick"`     // the button lets the person choose the folder
 	Restart  bool    `json:"restart"`  // updated: start the program again and close this one
 	Folder   string  `json:"folder"`
+	Phone    string  `json:"phone"`   // where the linked phone was last, or empty
+	Updates  bool    `json:"updates"` // it updates itself
 	Version  string  `json:"version"`
 }
 
 // screen shows views and waits for the button.
 type screen struct {
+	cfg     *config
 	folder  string // empty until it is chosen
 	notice  string // something to say once the photos are copied
 	show    func(view)
@@ -47,6 +50,7 @@ type screen struct {
 
 func (s *screen) put(v view) {
 	v.Folder, v.Version = s.folder, version
+	v.Phone, v.Updates = s.cfg.shown()
 	if !v.Busy && v.Progress == 0 {
 		v.Progress = -1
 	}
@@ -62,6 +66,7 @@ func (s *screen) ask(v view) string {
 func main() {
 	app := flag.String("app", "", "the program or .app bundle this belongs to")
 	chosen := flag.String("folder", "", "the folder the person chose for the photos, kept from now on")
+	unlink := flag.Bool("unlink", false, "forget the linked phone")
 	updated := flag.Bool("updated", false, "started right after an update")
 	flag.Parse()
 	if *app == "" {
@@ -70,15 +75,25 @@ func main() {
 	out := json.NewEncoder(os.Stdout)
 	cfg := loadConfig()
 	if *chosen != "" {
-		cfg.Folder = *chosen
-		cfg.save() // when it can't, it asks again next time
+		cfg.change(func() { cfg.Folder = *chosen }) // when it can't be kept, it asks again next time
 	}
-	s := &screen{folder: photoFolder(*app, cfg), show: func(v view) { out.Encode(v) }, answers: make(chan string)}
+	if *unlink {
+		cfg.change(func() { cfg.Address, cfg.Token = "", "" })
+	}
+	s := &screen{cfg: cfg, folder: photoFolder(*app, cfg), show: func(v view) { out.Encode(v) }, answers: make(chan string)}
 	go func() {
 		in := bufio.NewScanner(os.Stdin)
 		for in.Scan() {
-			var m struct{ Text string }
-			if json.Unmarshal(in.Bytes(), &m) == nil {
+			var m struct {
+				Text    string
+				Updates *bool // the setting, when it was changed
+			}
+			if json.Unmarshal(in.Bytes(), &m) != nil {
+				continue
+			}
+			if m.Updates != nil {
+				cfg.change(func() { cfg.NoUpdates = !*m.Updates })
+			} else {
 				s.answers <- m.Text
 			}
 		}
@@ -90,7 +105,8 @@ func main() {
 	}()
 	s.put(view{Title: "Starting", Busy: true, Progress: -1})
 	cleanUp(*app)
-	if !*updated && update(*app, s) {
+	_, updates := cfg.shown()
+	if !*updated && updates && update(*app, s) {
 		s.put(view{Title: "Updated", Busy: true, Progress: -1, Restart: true})
 		select {}
 	}
@@ -99,6 +115,6 @@ func main() {
 		select {} // the window starts this again with the folder
 	}
 	for {
-		s.run(cfg)
+		s.run()
 	}
 }
