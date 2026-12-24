@@ -9,7 +9,7 @@ namespace RawPhotosSync;
 
 /// <summary>What the core (../core/main.go) wants shown.</summary>
 public sealed record View(string Title, string Detail = "", bool Busy = false, double Progress = -1,
-    string Ask = "", string Hint = "", string Error = "", byte[]? Qr = null, bool Digits = false, string Button = "", bool Pick = false, bool Restart = false, string Folder = "", string Phone = "", bool Updates = true, string Version = "");
+    string Ask = "", string Hint = "", string Error = "", byte[]? Qr = null, bool Digits = false, string Button = "", bool Pick = false, bool Restart = false, string Folder = "", string Phone = "", bool Updates = true, bool Background = false, string Version = "");
 
 /// <summary>Runs the core and passes views and answers between it and the window.</summary>
 sealed class Core
@@ -49,6 +49,8 @@ sealed class Core
 
     public void SetUpdates(bool updates) => Send(new { updates });
 
+    public void SetBackground(bool background) => Send(new { background });
+
     void Send(object message)
     {
         try
@@ -78,9 +80,9 @@ sealed class Core
     }
 
     /// <summary>Starts the program that an update put in this one's place.</summary>
-    public static void StartUpdated()
+    public static void StartUpdated(bool hidden)
     {
-        var start = new ProcessStartInfo(Environment.ProcessPath!, "--updated");
+        var start = new ProcessStartInfo(Environment.ProcessPath!, hidden ? "--updated " + RawPhotosSync.Background.Hidden : "--updated");
         start.Environment.Remove(App.RuntimeFolder);   // the new version unpacks into another one
         Process.Start(start);
     }

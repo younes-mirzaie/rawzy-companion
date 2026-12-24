@@ -6,8 +6,8 @@
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>RawPhotosSync</RootNamespace>
-    <AssemblyTitle>Raw Photos Sync</AssemblyTitle>
-    <Product>Raw Photos Sync</Product>
+    <AssemblyTitle>Rawzy</AssemblyTitle>
+    <Product>Rawzy</Product>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>icon.ico</ApplicationIcon>
     <Platforms>x64</Platforms>

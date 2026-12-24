@@ -52,7 +52,7 @@ func syncTo(folder string, p *phone, photos []photo, show func(progress)) (int, 
 		if _, err := os.Lstat(filepath.Join(folder, ph.Name)); err == nil {
 			continue
 		} else if !os.IsNotExist(err) {
-			return 0, errors.New("this folder can't be read. Move Raw Photos Sync to another folder and open it there")
+			return 0, errors.New("this folder can't be read. Move Rawzy to another folder and open it there")
 		}
 		todo = append(todo, ph)
 		at.total += ph.Size
@@ -86,7 +86,7 @@ var (
 func copyOne(folder string, p *phone, ph photo, step func(int)) error {
 	cantWrite := func(err error) error {
 		if os.IsPermission(err) {
-			return errors.New("this folder can't be written to. Move Raw Photos Sync to another folder, or allow it to save here, then try again")
+			return errors.New("this folder can't be written to. Move Rawzy to another folder, or allow it to save here, then try again")
 		}
 		return errors.New("couldn't save " + ph.Name + ". Check that the drive has enough free space")
 	}

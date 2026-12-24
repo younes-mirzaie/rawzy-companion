@@ -12,7 +12,7 @@ flags="-s -w -X main.version=$version"
 [ -z "${RELEASES:-}" ] || flags+=" -X main.releasesURL=$RELEASES"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-app="$work/Raw Photos Sync.app"
+app="$work/Rawzy.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$out"
 
 for arch in arm64 x86_64; do
@@ -20,7 +20,7 @@ for arch in arm64 x86_64; do
   swiftc -O -swift-version 5 -parse-as-library -target $arch-apple-macos13.0 -o "$work/app-$arch" App.swift Core.swift
 done
 lipo -create "$work"/core-* -output "$app/Contents/MacOS/sync-core"
-lipo -create "$work"/app-* -output "$app/Contents/MacOS/Raw Photos Sync"
+lipo -create "$work"/app-* -output "$app/Contents/MacOS/Rawzy"
 sed "s/>VERSION</>$version</" Info.plist > "$app/Contents/Info.plist"
 cp icon.icns "$app/Contents/Resources/"
 # no Apple developer account: signed without a name, which Apple silicon needs to run it at all

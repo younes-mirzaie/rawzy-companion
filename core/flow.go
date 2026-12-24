@@ -18,14 +18,76 @@ import (
 	"rsc.io/qr"
 )
 
-// run syncs once and waits for the person to ask for the next time.
-func (s *screen) run() {
-	// a folder on a drive that isn't there must not be made anew somewhere else
-	if i, err := os.Stat(s.folder); err != nil || !i.IsDir() {
-		s.ask(view{Title: "The photo folder isn't there", Detail: "Connect the drive it is on, or choose another folder.", Button: "Try again"})
-		return
+// how long to wait in the background: for the phone to be there, after a sync, and when the phone
+// ended the connection, which it does every half minute because Windows allows it no more
+var lookAgain, syncAgain, goOn = 30 * time.Second, 5 * time.Minute, 5 * time.Second
+
+// run syncs because the person asked, and shows what is wrong. It returns whether they ask again.
+func (s *screen) run() (again bool) {
+	if !s.folderThere() {
+		_, again = s.wait(noFolder, lookAgain)
+		return again
 	}
 	p := s.connect()
+	if p == nil {
+		return false
+	}
+	return s.sync(p)
+}
+
+// watch syncs if the phone happens to be there. It returns whether the person asked for a sync.
+func (s *screen) watch() (asked bool) {
+	if !s.folderThere() {
+		_, asked = s.wait(noFolder, lookAgain)
+		return asked
+	}
+	if p := s.nearby(); p != nil {
+		return s.sync(p)
+	}
+	_, asked = s.wait(s.waiting(), lookAgain)
+	return asked
+}
+
+func (s *screen) waiting() view {
+	v := view{Title: "Waiting for the phone", Button: "Sync now",
+		Detail: "New photos are copied when the phone is awake or charging on this Wi-Fi."}
+	if !s.synced.IsZero() {
+		v.Detail += " Last synced " + s.synced.Format("January 2 at 3:04 PM") + "."
+	}
+	return v
+}
+
+// nearby is the linked phone, if it answers. It looks through the whole network only when that is
+// another one than before, and otherwise every half hour, in case the phone got a new address.
+func (s *screen) nearby() *phone {
+	if p := lastKnown(s.cfg, 10*time.Second); p != nil {
+		return p
+	}
+	hosts := neighbors()
+	network := strings.Join(hosts, " ")
+	if network == s.scanned && time.Since(s.scannedAt) < 30*time.Minute {
+		return nil
+	}
+	s.scanned, s.scannedAt = network, time.Now()
+	for _, p := range scan(hosts, defaultPort, s.cfg.Token, 2*time.Second) {
+		if p.known {
+			s.keep(p)
+			return p
+		}
+	}
+	return nil
+}
+
+var noFolder = view{Title: "The photo folder isn't there", Detail: "Connect the drive it is on, or choose another folder.", Button: "Try again"}
+
+// folderThere: a folder on a drive that isn't there must not be made anew somewhere else.
+func (s *screen) folderThere() bool {
+	i, err := os.Stat(s.folder)
+	return err == nil && i.IsDir()
+}
+
+// sync copies what is new and waits. It returns whether the person asked for the next sync.
+func (s *screen) sync(p *phone) (again bool) {
 	s.put(view{Title: "Looking for new photos", Busy: true, Progress: -1})
 	photos, err := p.list()
 	var copied int
@@ -37,6 +99,10 @@ func (s *screen) run() {
 				Progress: float64(at.done) / float64(max(at.total, 1)),
 			})
 		})
+	}
+	if phoneLeft(err) && s.cfg.watching() {
+		_, again = s.wait(s.waiting(), goOn)
+		return again
 	}
 	v := view{Button: "Sync again"}
 	switch {
@@ -52,10 +118,14 @@ func (s *screen) run() {
 	default:
 		v.Title, v.Detail = "Up to date", count(copied)+" copied just now."
 	}
+	if err == nil {
+		s.synced = time.Now()
+	}
 	if s.notice != "" {
 		v.Detail += " " + s.notice
 	}
-	s.ask(v)
+	_, again = s.wait(v, syncAgain)
+	return again
 }
 
 func sentence(err error) string {
@@ -63,16 +133,17 @@ func sentence(err error) string {
 	return strings.ToUpper(s[:1]) + s[1:] + "."
 }
 
-const nowhere = "Open Raw Photos on the phone and turn on Web access. The phone and this computer must be on the same Wi-Fi."
+const nowhere = "Open Rawzy on the phone and turn on Web access. The phone and this computer must be on the same Wi-Fi."
 
 func localNetworkHint() string {
 	if runtime.GOOS != "darwin" {
 		return ""
 	}
-	return " Also check that Raw Photos Sync is allowed in System Settings, Privacy & Security, Local Network."
+	return " Also check that Rawzy is allowed in System Settings, Privacy & Security, Local Network."
 }
 
-// connect finds the linked phone, or links one, and remembers it for next time.
+// connect finds the linked phone, or links one, and remembers it for next time. Nil when it gave up
+// waiting, to sync in the background.
 func (s *screen) connect() *phone {
 	cfg := s.cfg
 	for typed := ""; ; {
@@ -87,17 +158,24 @@ func (s *screen) connect() *phone {
 				if err != nil && !errors.Is(err, errUnreachable) {
 					v.Title, v.Detail = "Couldn't connect to the phone", sentence(err)
 				}
-				typed = s.ask(v)
+				var pressed bool
+				if typed, pressed = s.wait(v, lookAgain); !pressed {
+					return nil
+				}
 				continue
 			}
 		}
 		if p == nil || !p.known {
 			p = s.link(p)
 		}
-		// when it can't be kept, the phone has to be linked again next time
-		cfg.change(func() { cfg.Address, cfg.Token = strings.TrimPrefix(p.base, "http://"), p.token })
+		s.keep(p)
 		return p
 	}
+}
+
+// keep remembers the phone. When it can't, the phone has to be linked again next time.
+func (s *screen) keep(p *phone) {
+	s.cfg.change(func() { s.cfg.Address, s.cfg.Token = strings.TrimPrefix(p.base, "http://"), p.token })
 }
 
 // how often to look for the phone while the QR code shows
@@ -110,7 +188,7 @@ func (s *screen) link(near *phone) *phone {
 	rand.Read(k)
 	key := hex.EncodeToString(k)
 	v := view{Title: "Link your phone",
-		Detail: "On the phone, open Raw Photos, then Web access, and tap Scan QR code."}
+		Detail: "On the phone, open Rawzy, then Web access, and tap Scan QR code."}
 	if c, err := qr.Encode("rawphotos:link?key="+key+"&name="+url.PathEscape(deviceName()), qr.M); err == nil {
 		v.QR = c.PNG()
 	}
@@ -193,7 +271,7 @@ func (s *screen) link(near *phone) *phone {
 			} else if base, err := baseURL(text); err != nil {
 				v.Error = sentence(err)
 			} else if near = try(base); near == nil {
-				v.Error = "Raw Photos didn't answer there. " + nowhere
+				v.Error = "Rawzy didn't answer there. " + nowhere
 			} else if near.known {
 				return near
 			}

@@ -20,9 +20,15 @@ const defaultPort = "8096"
 
 var (
 	errPair        = errors.New("the phone doesn't know this computer any more. Try again to pair with it")
-	errUnreachable = errors.New("can't reach the phone. Check that Raw Photos is open there with Web access on, and that both are on the same Wi-Fi")
-	errStopped     = errors.New("the copy stopped early. Keep Raw Photos open on the phone, then try again")
+	errUnreachable = errors.New("can't reach the phone. Check that Rawzy is open there with Web access on, and that both are on the same Wi-Fi")
+	errPausing     = errors.New("the phone is pausing. Try again in a moment")
+	errStopped     = errors.New("the copy stopped early. Keep Rawzy open on the phone, then try again")
 )
+
+// phoneLeft is whether err only means that the phone went away, not that something is wrong here.
+func phoneLeft(err error) bool {
+	return errors.Is(err, errUnreachable) || errors.Is(err, errStopped) || errors.Is(err, errPausing)
+}
 
 // how long the phone may go silent before a copy counts as stopped
 var stall = 30 * time.Second
@@ -92,6 +98,9 @@ func (p *phone) do(ctx context.Context, method, path, body string) (*http.Respon
 	if a.StatusCode == http.StatusUnauthorized {
 		return nil, errPair
 	}
+	if a.StatusCode == http.StatusServiceUnavailable {
+		return nil, errPausing
+	}
 	msg, _ := io.ReadAll(io.LimitReader(a.Body, 300))
 	if len(msg) == 0 {
 		return nil, errors.New("the phone couldn't answer. Try again")
@@ -109,7 +118,7 @@ func (p *phone) list() ([]photo, error) {
 	defer a.Body.Close()
 	var l []photo
 	if json.NewDecoder(a.Body).Decode(&l) != nil {
-		return nil, errors.New("the answer didn't come from Raw Photos. Check the address")
+		return nil, errors.New("the answer didn't come from Rawzy. Check the address")
 	}
 	return l, nil
 }
@@ -128,7 +137,7 @@ func (p *phone) pair(code string) error {
 			return nil
 		}
 	}
-	return errors.New("the answer didn't come from Raw Photos. Check the address")
+	return errors.New("the answer didn't come from Rawzy. Check the address")
 }
 
 // copyTo writes one photo to w and reports each step's byte count.

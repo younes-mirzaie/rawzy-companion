@@ -190,9 +190,9 @@ func TestPhotoFolder(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("LocalAppData", home)
-	installed := filepath.Join(home, "Applications", "Raw Photos Sync.app")
+	installed := filepath.Join(home, "Applications", "Rawzy.app")
 	if runtime.GOOS == "windows" {
-		installed = filepath.Join(home, "Programs", "Sync", "Raw Photos Sync.exe")
+		installed = filepath.Join(home, "Programs", "Sync", "Rawzy.exe")
 	}
 	if f := photoFolder(installed, &config{}); f != "" {
 		t.Fatal("photos among the apps", f)

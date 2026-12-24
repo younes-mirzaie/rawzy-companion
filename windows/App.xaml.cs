@@ -20,13 +20,17 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        _window = new MainWindow();
-        _window.Activate();
+        bool hidden = Environment.GetCommandLineArgs().Contains(Background.Hidden);
+        var window = new MainWindow(hidden);
+        _window = window;
+        if (!hidden) window.Activate();
+        Background.WhenOpenedAgain(() => window.DispatcherQueue.TryEnqueue(window.ShowAgain));
     }
 
     [STAThread]
     static void Main()
     {
+        if (!Background.OnlyOne(Environment.GetCommandLineArgs().Contains("--updated"))) return;
         // a single exe unpacks WinUI into a folder of its own; this tells the Windows App SDK where
         Environment.SetEnvironmentVariable(RuntimeFolder, AppContext.BaseDirectory);
         WinRT.ComWrappersSupport.InitializeComWrappers();

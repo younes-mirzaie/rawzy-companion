@@ -20,11 +20,11 @@ import (
 )
 
 var (
-	errOther = errors.New("no Raw Photos there")
-	errMany  = errors.New("there is more than one phone with Raw Photos on this network")
+	errOther = errors.New("no Rawzy there")
+	errMany  = errors.New("there is more than one phone with Rawzy on this network")
 )
 
-// hello asks whether Raw Photos answers at base and whether it is the paired phone. The token itself
+// hello asks whether Rawzy answers at base and whether it is the paired phone. The token itself
 // isn't sent: the phone proves that it knows it, so another device at the old address learns nothing.
 func hello(ctx context.Context, base, token string) (*phone, error) {
 	key := sha256.Sum256([]byte(token))
@@ -45,8 +45,9 @@ func hello(ctx context.Context, base, token string) (*phone, error) {
 	defer a.Body.Close()
 	var answer struct{ App, Proof string }
 	if a.StatusCode == http.StatusUnauthorized {
-		return nil, errors.New("that phone needs a newer Raw Photos. Update it in Unesbrews")
+		return nil, errors.New("that phone needs a newer Rawzy. Update it in Unesbrews")
 	}
+	// the phone app's first name stays its name here, for older versions of either side
 	if a.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(a.Body, 4096)).Decode(&answer) != nil || answer.App != "Raw Photos" {
 		return nil, errOther
 	}
@@ -57,6 +58,23 @@ func hello(ctx context.Context, base, token string) (*phone, error) {
 		return &phone{base: base}, nil
 	}
 	return &phone{base: base, token: token, known: true}, nil
+}
+
+// lastKnown is the linked phone if it still answers at its last address.
+func lastKnown(cfg *config, wait time.Duration) *phone {
+	if cfg.Token == "" || cfg.Address == "" {
+		return nil
+	}
+	base, err := baseURL(cfg.Address)
+	if err != nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
+	defer cancel()
+	if p, err := hello(ctx, base, cfg.Token); err == nil && p.known {
+		return p
+	}
+	return nil
 }
 
 // find returns the phone at a typed address; without one, the paired phone wherever it is on the
@@ -71,19 +89,12 @@ func find(typed string, cfg *config) (*phone, error) {
 		defer cancel()
 		p, err := hello(ctx, base, cfg.Token)
 		if errors.Is(err, errOther) {
-			err = errors.New("the answer didn't come from Raw Photos. Check the address")
+			err = errors.New("the answer didn't come from Rawzy. Check the address")
 		}
 		return p, err
 	}
-	if cfg.Token != "" && cfg.Address != "" {
-		if base, err := baseURL(cfg.Address); err == nil {
-			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-			p, err := hello(ctx, base, cfg.Token)
-			cancel()
-			if err == nil && p.known {
-				return p, nil
-			}
-		}
+	if p := lastKnown(cfg, 5*time.Second); p != nil {
+		return p, nil
 	}
 	hosts := neighbors()
 	// a phone saving power can miss the first knock

@@ -17,17 +17,28 @@ public sealed partial class MainWindow : Window
     Core? _core;
     View _view = new("");
     int _run;
-    bool _changing;
+    bool _changing, _quitting;
+    bool _hidden;
+    Tray? _tray;
+    readonly string _icon = Path.Combine(AppContext.BaseDirectory, "icon.ico");
 
-    public MainWindow()
+    public MainWindow(bool hidden)
     {
+        _hidden = hidden;
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(Bar);
         AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
-        string icon = Path.Combine(AppContext.BaseDirectory, "icon.ico");
-        AppWindow.SetIcon(icon);
-        BarIcon.ImageSource = new BitmapImage(new Uri(icon));
+        AppWindow.SetIcon(_icon);
+        BarIcon.ImageSource = new BitmapImage(new Uri(_icon));
+        AppWindow.Closing += (_, e) =>
+        {
+            if (_quitting || !_view.Background) return;
+            e.Cancel = true;
+            _hidden = true;
+            AppWindow.Hide();
+        };
+        Closed += (_, _) => _tray?.Dispose();
 
         double scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
         AppWindow.Resize(new((int)(520 * scale), (int)(460 * scale)));
@@ -40,9 +51,35 @@ public sealed partial class MainWindow : Window
         Start();
     }
 
+    /// <summary>From the notification area, or when Rawzy is opened a second time.</summary>
+    public void ShowAgain()
+    {
+        _hidden = false;
+        AppWindow.Show();
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } p) p.Restore();
+        Activate();
+        SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
+    }
+
+    void Quit()
+    {
+        _quitting = true;
+        Close();
+    }
+
+    /// <summary>The icon in the notification area and starting at sign-in follow the setting.</summary>
+    void StayInBackground(bool yes)
+    {
+        if (yes == (_tray != null)) return;
+        if (yes) _tray = new Tray(WinRT.Interop.WindowNative.GetWindowHandle(this), _icon, ShowAgain, Quit);
+        else { _tray!.Dispose(); _tray = null; }
+        try { RawPhotosSync.Background.StartAtSignIn(yes); }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException) { }   // a managed PC may not allow it
+    }
+
     void Start(params string[] change)
     {
-        Show(new View("Starting", Busy: true, Folder: _view.Folder, Phone: _view.Phone, Updates: _view.Updates, Version: _view.Version));
+        Show(new View("Starting", Busy: true, Folder: _view.Folder, Phone: _view.Phone, Updates: _view.Updates, Background: _view.Background, Version: _view.Version));
         int run = ++_run;   // an earlier core may still have something to say
         try { _core = new Core(change, v => DispatcherQueue.TryEnqueue(() => { if (run == _run) Show(v); })); }
         catch (System.ComponentModel.Win32Exception) { Show(null); }
@@ -72,13 +109,13 @@ public sealed partial class MainWindow : Window
     void Show(View? v)
     {
         if (_view.Restart) return;
-        v ??= new View("Raw Photos Sync stopped", "Close it and open it again.", Folder: _view.Folder, Phone: _view.Phone, Updates: _view.Updates, Version: _view.Version);
+        v ??= new View("Rawzy stopped", "Close it and open it again.", Folder: _view.Folder, Phone: _view.Phone, Updates: _view.Updates, Background: _view.Background, Version: _view.Version);
         bool newQuestion = v.Ask != "" && v.Ask != _view.Ask;
         _view = v;
         if (v.Restart)
         {
-            Core.StartUpdated();
-            Close();
+            Core.StartUpdated(_hidden);
+            Quit();
             return;
         }
         if (Heading.Text != v.Title) Heading.Text = v.Title;
@@ -102,7 +139,16 @@ public sealed partial class MainWindow : Window
         FolderPath.Text = v.Folder == "" ? "Not chosen yet" : v.Folder;
         Phone.Text = v.Phone == "" ? "None" : "Last found at " + v.Phone;
         Unlink.Visibility = Seen(v.Phone != "");
-        if (Settings.Visibility == Visibility.Collapsed) AutoUpdate.IsOn = v.Updates;   // while they are open, the person's choice counts
+        if (Settings.Visibility == Visibility.Collapsed)   // while they are open, the person's choice counts
+        {
+            AutoUpdate.IsOn = v.Updates;
+            InBackground.IsOn = v.Background;
+        }
+        if (v.Version != "")   // without one, the core hasn't said yet
+        {
+            StayInBackground(v.Background);
+            if (_hidden && !v.Background) Quit();   // started at sign-in although it was turned off
+        }
         VersionText.Text = v.Version == "" ? "" : "Version " + v.Version;
         if (newQuestion) Answer.Text = "";
         if (v.Digits) { Answer.Focus(FocusState.Programmatic); Answer.SelectAll(); }
@@ -165,6 +211,17 @@ public sealed partial class MainWindow : Window
         _view = _view with { Button = "" };   // one answer for each question
         _core?.Answer(_view.Ask != "" ? Answer.Text : "");
     }
+
+    void InBackground_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (Settings.Visibility == Visibility.Collapsed) return;   // Show set it
+        _view = _view with { Background = InBackground.IsOn };
+        _core?.SetBackground(InBackground.IsOn);
+        StayInBackground(InBackground.IsOn);
+    }
+
+    [DllImport("user32.dll")]
+    static extern bool SetForegroundWindow(nint window);
 
     [DllImport("user32.dll")]
     static extern uint GetDpiForWindow(nint window);

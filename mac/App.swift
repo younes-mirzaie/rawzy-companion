@@ -9,18 +9,62 @@ struct RawPhotosSync: App {
     @StateObject var core = Core()
 
     var body: some Scene {
-        Window("Raw Photos Sync", id: "main") {
+        Window("Rawzy", id: "main") {
             Content(core: core)
         }
         .windowResizability(.contentSize)
         Settings {
             Options(core: core)
         }
+        MenuBarExtra("Rawzy", systemImage: "photo.on.rectangle.angled",
+                     isInserted: Binding(get: { core.page.background }, set: { _ in })) {
+            MenuItems(core: core)
+        }
     }
 }
 
+/// In the background, Rawzy is only in the menu bar: it leaves the Dock with its last window.
 final class Delegate: NSObject, NSApplicationDelegate {
-    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
+    func applicationDidFinishLaunching(_ note: Notification) {
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { _ in
+            DispatchQueue.main.async {
+                if Core.inBackground && !Delegate.hasWindow { NSApp.setActivationPolicy(.accessory) }
+            }
+        }
+        guard Core.startedHidden else { return }
+        for window in NSApp.windows where window.styleMask.contains(.titled) { window.close() }
+        NSApp.setActivationPolicy(.accessory)
+    }
+
+    static var hasWindow: Bool {
+        NSApp.windows.contains { ($0.isVisible || $0.isMiniaturized) && $0.styleMask.contains(.titled) }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { !Core.inBackground }
+
+    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        app.setActivationPolicy(.regular)
+        return true
+    }
+}
+
+struct MenuItems: View {
+    @ObservedObject var core: Core
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Text(core.page.title)
+        if !core.page.button.isEmpty && core.page.ask.isEmpty && !core.page.pick {
+            Button(core.page.button) { core.reply("") }
+        }
+        Divider()
+        Button("Open Rawzy") {
+            NSApp.setActivationPolicy(.regular)
+            openWindow(id: "main")
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        Button("Quit Rawzy") { NSApp.terminate(nil) }
+    }
 }
 
 struct Content: View {
@@ -126,6 +170,13 @@ struct Options: View {
                 Toggle(isOn: Binding(get: { page.updates }, set: { core.setUpdates($0) })) {
                     Text("Update automatically")
                     Text("Gets new versions from GitHub when the app opens.")
+                }
+                Toggle(isOn: Binding(get: { page.background }, set: { core.setBackground($0) })) {
+                    Text("Sync in the background")
+                    Text("Starts when you log in and stays in the menu bar. Turn it on in Rawzy on the phone too.")
+                    if core.loginRefused {
+                        Text("macOS didn't let Rawzy open at login. Add it in System Settings, General, Login Items.")
+                    }
                 }
             } footer: {
                 HStack {

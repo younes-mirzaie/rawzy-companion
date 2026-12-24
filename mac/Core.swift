@@ -2,6 +2,7 @@
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import AppKit
+import ServiceManagement
 
 /// What the core (../core/main.go) wants shown.
 struct Page: Decodable {
@@ -20,13 +21,29 @@ struct Page: Decodable {
     var folder = ""
     var phone = ""
     var updates = true
+    var background = false
     var version = ""
 }
 
 /// Runs the core and passes pages and answers between it and the window.
 @MainActor
 final class Core: ObservableObject {
-    @Published private(set) var page = Page()
+    @Published private(set) var page = Page() {
+        didSet {
+            guard !page.version.isEmpty else { return }  // the core hasn't said yet
+            Core.inBackground = page.background
+            if Core.startedHidden && !page.background && !Delegate.hasWindow { NSApp.terminate(nil) }  // it was turned off
+        }
+    }
+    @Published private(set) var loginRefused = false
+    /// Keeps running without a window.
+    private(set) static var inBackground = startedHidden
+    /// Opened by macOS at login, or by an update while there was no window.
+    static let startedHidden: Bool = {
+        if CommandLine.arguments.contains("--background") { return true }
+        guard let event = NSAppleEventManager.shared().currentAppleEvent, event.eventID == AEEventID(kAEOpenApplication) else { return false }
+        return event.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
+    }()
     private var process = Process()
     private var answers = Pipe()
     private var run = 0
@@ -74,6 +91,15 @@ final class Core: ObservableObject {
         send(["updates": on])
     }
 
+    func setBackground(_ on: Bool) {
+        page.background = on
+        send(["background": on])
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            loginRefused = false
+        } catch { loginRefused = on }
+    }
+
     private func send<T: Encodable>(_ message: [String: T]) {
         guard let line = try? JSONEncoder().encode(message) else { return }
         try? answers.fileHandleForWriting.write(contentsOf: line + Data("\n".utf8))
@@ -99,7 +125,7 @@ final class Core: ObservableObject {
         let old = process
         run += 1
         let run = run
-        page = Page(folder: page.folder, phone: page.phone, updates: page.updates, version: page.version)
+        page = Page(folder: page.folder, phone: page.phone, updates: page.updates, background: page.background, version: page.version)
         try? answers.fileHandleForWriting.close()  // it removes a half copied photo, then ends
         Task {
             await Task.detached { if old.isRunning { old.waitUntilExit() } }.value
@@ -113,7 +139,7 @@ final class Core: ObservableObject {
         guard next.restart else { return }
         let how = NSWorkspace.OpenConfiguration()
         how.createsNewApplicationInstance = true
-        how.arguments = ["--updated"]
+        how.arguments = ["--updated"] + (Delegate.hasWindow ? [] : ["--background"])
         NSWorkspace.shared.openApplication(at: app, configuration: how) { _, _ in
             DispatchQueue.main.async { NSApp.terminate(nil) }
         }
@@ -121,8 +147,8 @@ final class Core: ObservableObject {
 
     private func stopped() {
         guard !page.restart else { return }
-        page = Page(title: "Raw Photos Sync stopped", detail: "Quit it and open it again.", busy: false,
-                    folder: page.folder, phone: page.phone, updates: page.updates, version: page.version)
+        page = Page(title: "Rawzy stopped", detail: "Quit it and open it again.", busy: false,
+                    folder: page.folder, phone: page.phone, updates: page.updates, background: page.background, version: page.version)
     }
 
     /// The app's own place. macOS runs a downloaded app from a hidden copy until it is allowed or

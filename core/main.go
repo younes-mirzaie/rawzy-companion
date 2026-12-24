@@ -1,7 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// The part of Raw Photos Sync that Windows and Mac share: finding the phone, pairing, copying and
+// The part of Rawzy that Windows and Mac share: finding the phone, pairing, copying and
 // updating. The window of each system (../windows, ../mac) starts it and talks to it in lines of
 // JSON: a view to show on standard output, what the person did on standard input. It ends when the
 // window closes its input.
@@ -21,22 +21,23 @@ var version = "0.0.0"
 
 // view is everything a window shows.
 type view struct {
-	Title    string  `json:"title"`
-	Detail   string  `json:"detail"`
-	Busy     bool    `json:"busy"`     // working, with no known end
-	Progress float64 `json:"progress"` // 0 to 1 while copying, otherwise -1
-	Ask      string  `json:"ask"`      // label of a text box to show, or empty
-	Hint     string  `json:"hint"`     // example of what to type
-	Error    string  `json:"error"`    // what was wrong with the last answer
-	QR       []byte  `json:"qr"`       // PNG of a QR code to show
-	Digits   bool    `json:"digits"`   // the text box takes the six digit code
-	Button   string  `json:"button"`   // or empty
-	Pick     bool    `json:"pick"`     // the button lets the person choose the folder
-	Restart  bool    `json:"restart"`  // updated: start the program again and close this one
-	Folder   string  `json:"folder"`
-	Phone    string  `json:"phone"`   // where the linked phone was last, or empty
-	Updates  bool    `json:"updates"` // it updates itself
-	Version  string  `json:"version"`
+	Title      string  `json:"title"`
+	Detail     string  `json:"detail"`
+	Busy       bool    `json:"busy"`     // working, with no known end
+	Progress   float64 `json:"progress"` // 0 to 1 while copying, otherwise -1
+	Ask        string  `json:"ask"`      // label of a text box to show, or empty
+	Hint       string  `json:"hint"`     // example of what to type
+	Error      string  `json:"error"`    // what was wrong with the last answer
+	QR         []byte  `json:"qr"`       // PNG of a QR code to show
+	Digits     bool    `json:"digits"`   // the text box takes the six digit code
+	Button     string  `json:"button"`   // or empty
+	Pick       bool    `json:"pick"`     // the button lets the person choose the folder
+	Restart    bool    `json:"restart"`  // updated: start the program again and close this one
+	Folder     string  `json:"folder"`
+	Phone      string  `json:"phone"`      // where the linked phone was last, or empty
+	Updates    bool    `json:"updates"`    // it updates itself
+	Background bool    `json:"background"` // it keeps running and syncs by itself
+	Version    string  `json:"version"`
 }
 
 // screen shows views and waits for the button.
@@ -46,21 +47,44 @@ type screen struct {
 	notice  string // something to say once the photos are copied
 	show    func(view)
 	answers chan string
+	changed chan struct{} // holds one when a setting changed that a wait should end for
+
+	// for syncing in the background
+	last      view      // what is shown
+	synced    time.Time // when everything was copied
+	checked   time.Time // when it looked for an update
+	scannedAt time.Time // when it looked for the phone on the whole network
+	scanned   string    // and which network that was
 }
 
 func (s *screen) put(v view) {
 	v.Folder, v.Version = s.folder, version
-	v.Phone, v.Updates = s.cfg.shown()
+	v.Phone, v.Updates, v.Background = s.cfg.shown()
 	if !v.Busy && v.Progress == 0 {
 		v.Progress = -1
 	}
+	s.last = v
 	s.show(v)
 }
 
-// ask shows a view and waits for the button; the answer is what was typed, if there was a text box.
-func (s *screen) ask(v view) string {
-	s.put(v)
-	return strings.TrimSpace(<-s.answers)
+// wait shows a view until the button is pressed; the answer is what was typed, if there was a text
+// box. In the background it waits no longer than d. It also ends when the setting for that changes.
+func (s *screen) wait(v view, d time.Duration) (answer string, pressed bool) {
+	if l := s.last; l.Title != v.Title || l.Detail != v.Detail || l.Button != v.Button || l.Busy {
+		s.put(v)
+	}
+	var later <-chan time.Time
+	if s.cfg.watching() {
+		later = time.After(d)
+	}
+	select {
+	case a := <-s.answers:
+		s.last = view{} // the window took the button away
+		return strings.TrimSpace(a), true
+	case <-later:
+	case <-s.changed:
+	}
+	return "", false
 }
 
 func main() {
@@ -80,19 +104,25 @@ func main() {
 	if *unlink {
 		cfg.change(func() { cfg.Address, cfg.Token = "", "" })
 	}
-	s := &screen{cfg: cfg, folder: photoFolder(*app, cfg), show: func(v view) { out.Encode(v) }, answers: make(chan string)}
+	s := &screen{cfg: cfg, folder: photoFolder(*app, cfg), show: func(v view) { out.Encode(v) }, answers: make(chan string), changed: make(chan struct{}, 1), checked: time.Now()}
 	go func() {
 		in := bufio.NewScanner(os.Stdin)
 		for in.Scan() {
 			var m struct {
-				Text    string
-				Updates *bool // the setting, when it was changed
+				Text                string
+				Updates, Background *bool // a setting that was changed
 			}
 			if json.Unmarshal(in.Bytes(), &m) != nil {
 				continue
 			}
 			if m.Updates != nil {
 				cfg.change(func() { cfg.NoUpdates = !*m.Updates })
+			} else if m.Background != nil {
+				cfg.change(func() { cfg.Background = *m.Background })
+				select {
+				case s.changed <- struct{}{}:
+				default:
+				}
 			} else {
 				s.answers <- m.Text
 			}
@@ -105,16 +135,30 @@ func main() {
 	}()
 	s.put(view{Title: "Starting", Busy: true, Progress: -1})
 	cleanUp(*app)
-	_, updates := cfg.shown()
-	if !*updated && updates && update(*app, s) {
-		s.put(view{Title: "Updated", Busy: true, Progress: -1, Restart: true})
-		select {}
+	if !*updated {
+		s.update(*app)
 	}
 	if s.folder == "" {
 		s.put(view{Title: "Choose a folder for your photos", Detail: "New raw photos from your phone are copied there.", Button: "Choose folder", Pick: true})
 		select {} // the window starts this again with the folder
 	}
-	for {
-		s.run()
+	for asked := false; ; {
+		if cfg.watching() && !asked {
+			if time.Since(s.checked) > 24*time.Hour {
+				s.checked = time.Now()
+				s.update(*app)
+			}
+			asked = s.watch()
+		} else {
+			asked = s.run()
+		}
+	}
+}
+
+// update doesn't return when there was an update: the window starts the new version.
+func (s *screen) update(app string) {
+	if _, on, _ := s.cfg.shown(); on && update(app, s) {
+		s.put(view{Title: "Updated", Busy: true, Progress: -1, Restart: true})
+		select {}
 	}
 }
