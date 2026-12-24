@@ -45,5 +45,5 @@ The address, pairing, photo folder and update setting are kept in your user sett
 
 `core/` is everything both systems share, in Go. `windows/` (WinUI 3) and `mac/` (SwiftUI) are its
 windows. Build with `windows/build.ps1` or `mac/build.sh`; `test/` runs the built app against a
-stand-in phone and a stand-in release. The workflow does all of this on every push, and on `main` a
-new number in `VERSION` becomes a release.
+stand-in phone and a stand-in release; run it by hand. The workflow runs the core's own checks and
+builds both apps on every push, and on `main` a new number in `VERSION` becomes a release.
