@@ -14,7 +14,7 @@ folder it is in, or one you choose.
 You can also install it: put it in Applications on a Mac, or anywhere on Windows, and choose the
 photo folder in the app. The folder is the same for every copy of the app on that computer.
 
-Settings (the gear) has the photo folder, the linked phone and automatic updates. Unlink there makes
+Settings (the gear) has the photo folder, the linked phone, automatic updates and background sync. Unlink there makes
 the computer forget the phone. To remove the computer from the phone's list too, open Web access on
 the phone and tap Unlink next to its name.
 
@@ -43,11 +43,11 @@ The app isn't signed, so the first start needs an extra step:
 - **Linking**: the QR code holds a new key and the computer's name. The phone keeps only a fingerprint
   of the key, and the computer finds the phone by asking for proof that it knows it.
 - **GitHub**: each time it opens, it looks for a newer version in this project's releases, checks the
-  download against the checksum GitHub lists, and replaces itself. Without internet it just syncs. In the background it looks
-  once a day. With automatic updates off, it
-  doesn't contact GitHub.
+  download against the checksum GitHub lists, and replaces itself. Without internet it just syncs. In the
+  background it looks once a day. With automatic updates off, it doesn't contact GitHub.
 
-The address, pairing, photo folder and the other settings are kept in your user settings folder (`Raw Photos Sync/settings.json`, after the app's first name).
+The address, pairing, photo folder and the other settings are kept in your user settings
+folder (`Raw Photos Sync/settings.json`, after the app's first name).
 
 ## Building
 

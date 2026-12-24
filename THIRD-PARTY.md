@@ -1,6 +1,6 @@
-# Other people's work in Raw Photos
+# Other people's work in Rawzy
 
-Raw Photos and Raw Photos Sync are open source under the [Mozilla Public License 2.0](../LICENSE).
+Rawzy is open source under the [Mozilla Public License 2.0](../LICENSE).
 The apps also contain:
 
 | What | Where | License |
