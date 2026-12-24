@@ -12,7 +12,6 @@ import (
 	"encoding/json"
 	"flag"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 )
@@ -29,8 +28,10 @@ type view struct {
 	Ask      string  `json:"ask"`      // label of a text box to show, or empty
 	Hint     string  `json:"hint"`     // example of what to type
 	Error    string  `json:"error"`    // what was wrong with the last answer
+	QR       []byte  `json:"qr"`       // PNG of a QR code to show
 	Digits   bool    `json:"digits"`   // the text box takes the six digit code
 	Button   string  `json:"button"`   // or empty
+	Pick     bool    `json:"pick"`     // the button lets the person choose the folder
 	Restart  bool    `json:"restart"`  // updated: start the program again and close this one
 	Folder   string  `json:"folder"`
 	Version  string  `json:"version"`
@@ -38,7 +39,8 @@ type view struct {
 
 // screen shows views and waits for the button.
 type screen struct {
-	folder  string
+	folder  string // empty until it is chosen
+	notice  string // something to say once the photos are copied
 	show    func(view)
 	answers chan string
 }
@@ -58,14 +60,20 @@ func (s *screen) ask(v view) string {
 }
 
 func main() {
-	app := flag.String("app", "", "the program or .app bundle this belongs to; photos go in the folder it is in")
+	app := flag.String("app", "", "the program or .app bundle this belongs to")
+	chosen := flag.String("folder", "", "the folder the person chose for the photos, kept from now on")
 	updated := flag.Bool("updated", false, "started right after an update")
 	flag.Parse()
 	if *app == "" {
 		os.Exit(2)
 	}
 	out := json.NewEncoder(os.Stdout)
-	s := &screen{folder: filepath.Dir(*app), show: func(v view) { out.Encode(v) }, answers: make(chan string)}
+	cfg := loadConfig()
+	if *chosen != "" {
+		cfg.Folder = *chosen
+		cfg.save() // when it can't, it asks again next time
+	}
+	s := &screen{folder: photoFolder(*app, cfg), show: func(v view) { out.Encode(v) }, answers: make(chan string)}
 	go func() {
 		in := bufio.NewScanner(os.Stdin)
 		for in.Scan() {
@@ -86,7 +94,11 @@ func main() {
 		s.put(view{Title: "Updated", Busy: true, Progress: -1, Restart: true})
 		select {}
 	}
+	if s.folder == "" {
+		s.put(view{Title: "Choose a folder for your photos", Detail: "New raw photos from your phone are copied there.", Button: "Choose folder", Pick: true})
+		select {} // the window starts this again with the folder
+	}
 	for {
-		s.run()
+		s.run(cfg)
 	}
 }

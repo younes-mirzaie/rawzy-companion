@@ -19,7 +19,10 @@ import (
 	"time"
 )
 
-var errOther = errors.New("no Raw Photos there")
+var (
+	errOther = errors.New("no Raw Photos there")
+	errMany  = errors.New("there is more than one phone with Raw Photos on this network")
+)
 
 // hello asks whether Raw Photos answers at base and whether it is the paired phone. The token itself
 // isn't sent: the phone proves that it knows it, so another device at the old address learns nothing.
@@ -93,7 +96,7 @@ func find(typed string, cfg *config) (*phone, error) {
 			strangers[p.base] = p
 		}
 		if len(strangers) > 1 {
-			return nil, errors.New("there is more than one phone with Raw Photos on this network")
+			return nil, errMany
 		}
 		for _, p := range strangers {
 			return p, nil

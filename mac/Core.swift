@@ -12,7 +12,9 @@ struct Page: Decodable {
     var ask = ""
     var hint = ""
     var error = ""
+    var qr: Data?
     var digits = false
+    var pick = false
     var button = ""
     var restart = false
     var folder = ""
@@ -23,15 +25,24 @@ struct Page: Decodable {
 @MainActor
 final class Core: ObservableObject {
     @Published private(set) var page = Page()
-    private let process = Process()
-    private let answers = Pipe()
+    private var process = Process()
+    private var answers = Pipe()
+    private var run = 0
     private let app = Core.whereItIs()
 
     init() {
         signal(SIGPIPE, SIG_IGN)  // answering a core that ended is no reason to quit
+        start(folder: nil)
+    }
+
+    private func start(folder: String?) {
+        run += 1  // an earlier core may still have something to say
+        let run = run
+        process = Process()
+        answers = Pipe()
         let pages = Pipe()
         process.executableURL = Bundle.main.url(forAuxiliaryExecutable: "sync-core")
-        process.arguments = ["-app", app.path] + (CommandLine.arguments.contains("--updated") ? ["-updated"] : [])
+        process.arguments = ["-app", app.path] + (folder.map { ["-folder", $0] } ?? []) + (CommandLine.arguments.contains("--updated") ? ["-updated"] : [])
         process.standardInput = answers
         process.standardOutput = pages
         do { try process.run() } catch {
@@ -42,10 +53,11 @@ final class Core: ObservableObject {
         Task {
             do {
                 for try await line in lines.bytes.lines {
+                    guard run == self.run else { return }
                     show(try JSONDecoder().decode(Page.self, from: Data(line.utf8)))
                 }
             } catch {}
-            stopped()
+            if run == self.run { stopped() }
         }
     }
 
@@ -53,6 +65,25 @@ final class Core: ObservableObject {
         guard !page.button.isEmpty, let line = try? JSONEncoder().encode(["text": text]) else { return }
         page.button = ""  // one answer for each question
         try? answers.fileHandleForWriting.write(contentsOf: line + Data("\n".utf8))
+    }
+
+    /// Lets the person choose the folder and starts over with it.
+    func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.prompt = "Choose"
+        panel.message = "Choose the folder for your raw photos."
+        guard panel.runModal() == .OK, let folder = panel.url, !page.restart else { return }
+        let old = process
+        run += 1
+        page = Page(folder: folder.path, version: page.version)
+        try? answers.fileHandleForWriting.close()  // it removes a half copied photo, then ends
+        Task {
+            await Task.detached { if old.isRunning { old.waitUntilExit() } }.value
+            start(folder: folder.path)
+        }
     }
 
     private func show(_ next: Page) {

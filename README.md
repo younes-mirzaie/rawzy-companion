@@ -1,14 +1,21 @@
 # Raw Photos Sync
 
 A small app for Windows and Mac that copies the raw photos from the phone's Raw Photos app into the
-folder it is in.
+folder it is in, or one you choose.
 
 1. Download it from [the newest Raw Photos Sync release](https://github.com/younes-mirzaie/homebrews-windows/releases?q=raw-photos-sync):
    `RawPhotosSync-Windows.zip` (Windows 10 version 1809 or later) or `RawPhotosSync-Mac.zip`
-   (macOS 13 or later). Unzip it and move the app to the folder you want your photos in.
-2. On the phone, open Raw Photos (0.3 or later) and turn on Web access.
-3. Open the app. The first time, type the code the phone shows. After that, opening it is enough, on
-   any Wi-Fi the phone and the computer are both on.
+   (macOS 13 or later). Unzip it and move the app to the folder you want your photos in, or install it (below).
+2. On the phone, open Raw Photos (0.4 or later) and turn on Web access.
+3. Open the app. The first time it shows a QR code: tap Scan QR code on the phone and point the
+   camera at it, or type the phone's code. After that, opening the app is enough, on any Wi-Fi the
+   phone and the computer are both on.
+
+You can also install it: put it in Applications on a Mac, or anywhere on Windows, and choose the
+photo folder in the app. Change next to the folder's name chooses another one at any time. The folder
+is the same for every copy of the app on that computer.
+
+To unlink a computer, open Web access on the phone and tap Unlink next to its name.
 
 It adds the photos whose names aren't in the folder yet. It never replaces or deletes a file, so
 edits saved into a DNG are safe. A photo you delete from the folder is copied again next time, unless
@@ -25,10 +32,12 @@ The app isn't signed, so the first start needs an extra step:
 - **The phone**: it tries the phone's last address, then the local network, and sends its pairing only
   to a phone that proves it already knows it. If it can't find the phone (some guest and office
   networks keep devices apart), it asks for the address.
+- **Linking**: the QR code holds a new key and the computer's name. The phone keeps only a fingerprint
+  of the key, and the computer finds the phone by asking for proof that it knows it.
 - **GitHub**: each time it opens, it looks for a newer version in this project's releases, checks the
   download against the checksum GitHub lists, and replaces itself. Without internet it just syncs.
 
-The address and pairing are kept in your user settings folder (`Raw Photos Sync/settings.json`).
+The address, pairing and photo folder are kept in your user settings folder (`Raw Photos Sync/settings.json`).
 
 ## Building
 

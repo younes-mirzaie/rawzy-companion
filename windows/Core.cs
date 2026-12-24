@@ -9,7 +9,7 @@ namespace RawPhotosSync;
 
 /// <summary>What the core (../core/main.go) wants shown.</summary>
 public sealed record View(string Title, string Detail = "", bool Busy = false, double Progress = -1,
-    string Ask = "", string Hint = "", string Error = "", bool Digits = false, string Button = "", bool Restart = false, string Folder = "", string Version = "");
+    string Ask = "", string Hint = "", string Error = "", byte[]? Qr = null, bool Digits = false, string Button = "", bool Pick = false, bool Restart = false, string Folder = "", string Version = "");
 
 /// <summary>Runs the core and passes views and answers between it and the window.</summary>
 sealed class Core
@@ -17,8 +17,9 @@ sealed class Core
     static readonly JsonSerializerOptions Names = new(JsonSerializerDefaults.Web);
     readonly Process _process;
 
+    /// <param name="folder">A folder the person just chose, or null.</param>
     /// <param name="show">Called on a background thread; null when the core ended by itself.</param>
-    public Core(Action<View?> show)
+    public Core(string? folder, Action<View?> show)
     {
         var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "sync-core.exe"))
         {
@@ -30,6 +31,7 @@ sealed class Core
         };
         start.ArgumentList.Add("-app");
         start.ArgumentList.Add(Environment.ProcessPath!);
+        if (folder != null) { start.ArgumentList.Add("-folder"); start.ArgumentList.Add(folder); }
         if (Environment.GetCommandLineArgs().Contains("--updated"))
         {
             start.ArgumentList.Add("-updated");
@@ -51,6 +53,13 @@ sealed class Core
             _process.StandardInput.Flush();
         }
         catch (IOException) { }   // it ended; the reader says so
+    }
+
+    /// <summary>Ends it; it removes a half copied photo first.</summary>
+    public async Task StopAsync()
+    {
+        try { _process.StandardInput.Close(); } catch (IOException) { }
+        await _process.WaitForExitAsync();
     }
 
     /// <summary>Removes what the version before this update had unpacked, once it has closed.</summary>

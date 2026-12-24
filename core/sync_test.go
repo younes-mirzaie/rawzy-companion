@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -182,5 +183,24 @@ func TestClosingMidCopy(t *testing.T) {
 	_, err := syncTo(dir, &phone{base: s.URL}, []photo{{ID: "1", Name: "a.dng", Size: 2000}}, func(progress) { stopCopying() })
 	if err == nil || len(names(t, dir)) != 0 {
 		t.Fatal(err, names(t, dir))
+	}
+}
+
+func TestPhotoFolder(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("LocalAppData", home)
+	installed := filepath.Join(home, "Applications", "Raw Photos Sync.app")
+	if runtime.GOOS == "windows" {
+		installed = filepath.Join(home, "Programs", "Sync", "Raw Photos Sync.exe")
+	}
+	if f := photoFolder(installed, &config{}); f != "" {
+		t.Fatal("photos among the apps", f)
+	}
+	if f := photoFolder(installed, &config{Folder: "chosen"}); f != "chosen" {
+		t.Fatal(f)
+	}
+	if f := photoFolder(filepath.Join(home, "Photos", "x"), &config{}); f != filepath.Join(home, "Photos") {
+		t.Fatal(f)
 	}
 }

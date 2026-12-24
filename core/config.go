@@ -14,6 +14,7 @@ import (
 type config struct {
 	Address string `json:"address"`
 	Token   string `json:"token"`
+	Folder  string `json:"folder,omitempty"` // where the photos go; empty for the folder the app is in
 }
 
 func configPath() (string, error) {

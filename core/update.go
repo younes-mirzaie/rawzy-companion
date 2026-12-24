@@ -104,7 +104,14 @@ func update(app string, s *screen) bool {
 		return false
 	}
 	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:]) == digest && replace(app, b) == nil
+	if hex.EncodeToString(sum[:]) != digest {
+		return false
+	}
+	if replace(app, b) != nil {
+		s.notice = "Version " + best + " is out, but this copy couldn't replace itself. Download it from GitHub."
+		return false
+	}
+	return true
 }
 
 func download(ctx context.Context, url string, limit int64) ([]byte, error) {

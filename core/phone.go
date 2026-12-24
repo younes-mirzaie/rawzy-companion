@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 )
@@ -62,11 +63,21 @@ func baseURL(typed string) (string, error) {
 	return "http://" + net.JoinHostPort(u.Hostname(), port), nil
 }
 
+// deviceName is what the phone calls this computer in its list of linked devices.
+func deviceName() string {
+	name, err := os.Hostname()
+	if err != nil {
+		return "Computer"
+	}
+	return strings.TrimSuffix(name, ".local")
+}
+
 func (p *phone) do(ctx context.Context, method, path, body string) (*http.Response, error) {
 	r, err := http.NewRequestWithContext(ctx, method, p.base+path, strings.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
+	r.Header.Set("X-Device", url.PathEscape(deviceName()))
 	if p.token != "" {
 		r.AddCookie(&http.Cookie{Name: "raws", Value: p.token})
 	}

@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Microsoft.Windows.Storage.Pickers;
 using Windows.System;
 
 namespace RawPhotosSync;
@@ -15,6 +16,8 @@ public sealed partial class MainWindow : Window
 {
     Core? _core;
     View _view = new("");
+    int _run;
+    bool _choosing;
 
     public MainWindow()
     {
@@ -27,23 +30,45 @@ public sealed partial class MainWindow : Window
         BarIcon.ImageSource = new BitmapImage(new Uri(icon));
 
         double scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
-        AppWindow.Resize(new((int)(480 * scale), (int)(360 * scale)));
+        AppWindow.Resize(new((int)(520 * scale), (int)(460 * scale)));
         if (AppWindow.Presenter is OverlappedPresenter p)
         {
-            p.PreferredMinimumWidth = (int)(320 * scale);
+            p.PreferredMinimumWidth = (int)(480 * scale);
             p.PreferredMinimumHeight = (int)(320 * scale);
         }
 
+        Start(null);
+    }
+
+    void Start(string? folder)
+    {
         Show(new View("Starting", Busy: true));
-        try { _core = new Core(v => DispatcherQueue.TryEnqueue(() => Show(v))); }
+        int run = ++_run;   // an earlier core may still have something to say
+        try { _core = new Core(folder, v => DispatcherQueue.TryEnqueue(() => { if (run == _run) Show(v); })); }
         catch (System.ComponentModel.Win32Exception) { Show(null); }
+    }
+
+    /// <summary>Lets the person choose the folder and starts over with it.</summary>
+    async Task ChooseFolderAsync()
+    {
+        if (_choosing || _view.Restart) return;
+        _choosing = true;
+        try
+        {
+            var picked = await new FolderPicker(AppWindow.Id) { CommitButtonText = "Choose folder" }.PickSingleFolderAsync();
+            if (picked == null || _view.Restart) return;
+            _run++;
+            if (_core != null) await _core.StopAsync();
+            Start(picked.Path);
+        }
+        finally { _choosing = false; }
     }
 
     void Show(View? v)
     {
         if (_view.Restart) return;
         v ??= new View("Raw Photos Sync stopped", "Close it and open it again.", Folder: _view.Folder, Version: _view.Version);
-        bool newQuestion = v.Ask != "" && (v.Ask != _view.Ask || _view.Button == "");
+        bool newQuestion = v.Ask != "" && v.Ask != _view.Ask;
         _view = v;
         if (v.Restart)
         {
@@ -63,10 +88,13 @@ public sealed partial class MainWindow : Window
         Wrong.Text = v.Error;
         Wrong.Visibility = Seen(v.Error != "");
         Answer.InputScope = new InputScope { Names = { new InputScopeName(v.Digits ? InputScopeNameValue.Number : InputScopeNameValue.Url) } };
+        Code.Visibility = Seen(v.Qr != null);
+        if (v.Qr != null) ShowCode(v.Qr);
         Go.Content = v.Button;
         Go.Visibility = Seen(v.Button != "");
-        Go.Style = (Style)Application.Current.Resources[v.Ask != "" ? "AccentButtonStyle" : "DefaultButtonStyle"];
+        Go.Style = (Style)Application.Current.Resources[v.Ask != "" || v.Pick ? "AccentButtonStyle" : "DefaultButtonStyle"];
         Folder.Text = v.Folder == "" ? "" : "Photos go to " + (Path.GetFileName(v.Folder) is { Length: > 0 } name ? name : v.Folder);
+        Place.Visibility = Seen(v.Folder != "");
         ToolTipService.SetToolTip(Folder, v.Folder);
         VersionText.Text = v.Version == "" ? "" : "Version " + v.Version;
         if (newQuestion) Answer.Text = "";
@@ -76,7 +104,19 @@ public sealed partial class MainWindow : Window
 
     static Visibility Seen(bool yes) => yes ? Visibility.Visible : Visibility.Collapsed;
 
-    void Go_Click(object sender, RoutedEventArgs e) => Send();
+    async void ShowCode(byte[] png)
+    {
+        var image = new BitmapImage();
+        CodeImage.Source = image;
+        await image.SetSourceAsync(new MemoryStream(png).AsRandomAccessStream());
+    }
+
+    async void Go_Click(object sender, RoutedEventArgs e)
+    {
+        if (_view.Pick) await ChooseFolderAsync(); else Send();
+    }
+
+    async void Change_Click(object sender, RoutedEventArgs e) => await ChooseFolderAsync();
 
     void Answer_KeyDown(object sender, KeyRoutedEventArgs e)
     {

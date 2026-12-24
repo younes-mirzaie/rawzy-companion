@@ -40,34 +40,57 @@ struct Content: View {
             } else if page.progress >= 0 {
                 ProgressView(value: min(page.progress, 1))
             }
-            if !page.ask.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(page.ask)
-                    TextField(page.ask, text: $answer, prompt: Text(page.hint))
-                        .textFieldStyle(.roundedBorder)
-                        .labelsHidden()
-                        .frame(width: 280)
-                        .focused($typing)
-                    if !page.error.isEmpty {
-                        Text(page.error).font(.callout).foregroundStyle(.red)
+            HStack(alignment: .top, spacing: 20) {
+                if let code = page.qr.flatMap(NSImage.init(data:)) {
+                    Image(nsImage: code).resizable().interpolation(.none)
+                        .frame(width: 176, height: 176)
+                        .background(.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .accessibilityLabel("QR code for the phone")
+                }
+                VStack(alignment: .leading, spacing: 16) {
+                    if !page.ask.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(page.ask)
+                            TextField(page.ask, text: $answer, prompt: Text(page.hint))
+                                .textFieldStyle(.roundedBorder)
+                                .labelsHidden()
+                                .frame(maxWidth: 280)
+                                .focused($typing)
+                            if !page.error.isEmpty {
+                                Text(page.error).font(.callout).foregroundStyle(.red)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    if !page.button.isEmpty {
+                        Button(page.button) {
+                            if page.pick { core.chooseFolder() } else { core.reply(page.ask.isEmpty ? "" : answer) }
+                        }
+                        .keyboardShortcut(.defaultAction)
                     }
                 }
             }
-            if !page.button.isEmpty {
-                Button(page.button) { core.reply(page.ask.isEmpty ? "" : answer) }
-                    .keyboardShortcut(.defaultAction)
-            }
             Spacer(minLength: 0)
-            HStack {
-                Text(page.folder.isEmpty ? "" : "Photos go to \(FileManager.default.displayName(atPath: page.folder))")
-                    .lineLimit(1).truncationMode(.middle).help(page.folder)
-                Spacer()
-                Text(page.version.isEmpty ? "" : "Version \(page.version)")
+            VStack(alignment: .leading, spacing: 4) {
+                if !page.folder.isEmpty {
+                    HStack {
+                        Text("Photos go to \(FileManager.default.displayName(atPath: page.folder))")
+                            .lineLimit(1).truncationMode(.middle).help(page.folder)
+                        Button("Change") { core.chooseFolder() }
+                            .buttonStyle(.link).accessibilityLabel("Change the photo folder")
+                    }
+                }
+                HStack {
+                    Text(page.version.isEmpty ? "" : "Version \(page.version)")
+                    Link("Open source, Mozilla Public License 2.0",
+                         destination: URL(string: "https://github.com/younes-mirzaie/homebrews-windows/tree/main/raw-photos")!)
+                }
             }
             .font(.caption).foregroundStyle(.secondary)
         }
         .padding(20)
-        .frame(width: 440, height: 290, alignment: .topLeading)
+        .frame(width: 460, height: 380, alignment: .topLeading)
         .onChange(of: page.ask) { _ in
             answer = ""
             typing = page.digits

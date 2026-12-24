@@ -23,20 +23,39 @@
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
                 <ProgressBar x:Name="Bars" Maximum="1" AutomationProperties.Name="Progress" />
-                <StackPanel x:Name="Question" Spacing="4">
-                    <TextBox x:Name="Answer" HorizontalAlignment="Left" Width="280" KeyDown="Answer_KeyDown" />
-                    <TextBlock x:Name="Wrong" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"
-                               Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
-                </StackPanel>
-                <Button x:Name="Go" MinWidth="112" Click="Go_Click" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" MaxWidth="280" />
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="Code" Width="176" Height="176" Margin="0,0,24,0" VerticalAlignment="Top" CornerRadius="4" Background="White">
+                        <Image x:Name="CodeImage" AutomationProperties.Name="QR code for the phone" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="16">
+                        <StackPanel x:Name="Question" Spacing="4">
+                            <TextBox x:Name="Answer" KeyDown="Answer_KeyDown" />
+                            <TextBlock x:Name="Wrong" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"
+                                       Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                        </StackPanel>
+                        <Button x:Name="Go" MinWidth="112" Click="Go_Click" />
+                    </StackPanel>
+                </Grid>
             </StackPanel>
         </ScrollViewer>
 
-        <Grid Grid.Row="2" Padding="24,0,24,16" ColumnDefinitions="*,Auto" ColumnSpacing="16">
-            <TextBlock x:Name="Folder" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis"
-                       TextWrapping="NoWrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <TextBlock x:Name="VersionText" Grid.Column="1" Style="{ThemeResource CaptionTextBlockStyle}"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-        </Grid>
+        <StackPanel Grid.Row="2" Padding="24,0,24,16" Spacing="4">
+            <Grid x:Name="Place" ColumnDefinitions="Auto,Auto" ColumnSpacing="8">
+                <TextBlock x:Name="Folder" MaxWidth="320" VerticalAlignment="Center" Style="{ThemeResource CaptionTextBlockStyle}"
+                           TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <HyperlinkButton Grid.Column="1" Content="Change" FontSize="12" Padding="4,2" Click="Change_Click"
+                                 AutomationProperties.Name="Change the photo folder" />
+            </Grid>
+            <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="8">
+                <TextBlock x:Name="VersionText" VerticalAlignment="Center" Style="{ThemeResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <HyperlinkButton Grid.Column="1" Content="Open source, Mozilla Public License 2.0" FontSize="12" Padding="4,2"
+                                 NavigateUri="https://github.com/younes-mirzaie/homebrews-windows/tree/main/raw-photos" />
+            </Grid>
+        </StackPanel>
     </Grid>
 </Window>
