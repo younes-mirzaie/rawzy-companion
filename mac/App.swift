@@ -117,17 +117,11 @@ struct Options: View {
         let page = core.page
         Form {
             Section {
-                LabeledContent {
+                row("Photo folder", page.folder.isEmpty ? "Not chosen yet" : page.folder) {
                     Button("Change…") { core.chooseFolder() }.accessibilityLabel("Change the photo folder")
-                } label: {
-                    Text("Photo folder")
-                    Text(page.folder.isEmpty ? "Not chosen yet" : page.folder)
                 }
-                LabeledContent {
+                row("Linked phone", page.phone.isEmpty ? "None" : "Last found at \(page.phone)") {
                     if !page.phone.isEmpty { Button("Unlink…") { unlinking = true } }
-                } label: {
-                    Text("Linked phone")
-                    Text(page.phone.isEmpty ? "None" : "Last found at \(page.phone)")
                 }
                 Toggle(isOn: Binding(get: { page.updates }, set: { core.setUpdates($0) })) {
                     Text("Update automatically")
@@ -150,6 +144,18 @@ struct Options: View {
             Button("Unlink phone", role: .destructive) { core.unlink() }
         } message: {
             Text("This Mac stops syncing until you link a phone again. Your copied photos stay. It stays in the phone's list until you unlink it there too.")
+        }
+    }
+
+    /// Like LabeledContent, which would have VoiceOver call the button by the row's name.
+    private func row(_ name: String, _ value: String, @ViewBuilder button: () -> some View) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                Text(value).font(.subheadline).foregroundStyle(.secondary)
+            }
+            Spacer()
+            button()
         }
     }
 }
