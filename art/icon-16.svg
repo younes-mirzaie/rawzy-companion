@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- icon.svg on whole pixels for 16 px: no holes in the film -->
+  <path fill="#481414" d="M0 0H16V16H0Z"/>
+  <path fill="#fff" d="M1 2H14V3H2V10H13V8H14V12H1ZM5 13H10V14H5Z"/>
+  <path fill="#C6292B" d="M3 4H15V7H11C8 7 7 8 7 9H3Z"/>
+</svg>
