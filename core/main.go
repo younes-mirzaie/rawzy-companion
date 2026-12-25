@@ -110,7 +110,7 @@ func (s *screen) wait(v view, d time.Duration) (answer string, pressed bool) {
 	return "", false
 }
 
-// how often to look for an update in the background
+// how often to look for an update while it stays open, before a sync
 const lookForUpdate = 3 * time.Hour
 
 func main() {
@@ -193,11 +193,11 @@ func main() {
 		}
 	}
 	for asked := *link && s.linkAnother(); ; {
+		if time.Since(s.checked) > lookForUpdate { // the new version syncs when it starts
+			s.checked = time.Now().Round(0)
+			s.update(*app)
+		}
 		if cfg.watching() && !asked {
-			if time.Since(s.checked) > lookForUpdate {
-				s.checked = time.Now().Round(0)
-				s.update(*app)
-			}
 			asked = s.watch()
 		} else {
 			asked = s.run()
