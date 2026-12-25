@@ -221,20 +221,10 @@ public sealed partial class MainWindow : Window
             AutomationProperties.SetName(folder, "Change the folder for " + p.Name);
             folder.Click += async (_, _) => await ChooseFolderAsync(p);
 
-            var question = new Flyout();
-            var yes = new Button { Content = "Unlink phone" };
-            yes.Click += async (_, _) => { question.Hide(); await ChangeAsync("-unlink", p.Id); };
-            question.Content = new StackPanel
-            {
-                MaxWidth = 280, Spacing = 12,
-                Children =
-                {
-                    new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "This computer stops syncing " + p.Name + " until you link it again. Your copied photos stay. This computer stays in the phone's list until you unlink it there too." },
-                    yes
-                }
-            };
-            var unlink = new Button { Content = "Unlink", Flyout = question };
+            var unlink = new Button { Content = new FontIcon { Glyph = "\uECC9", FontSize = 16 }, Height = 32, Padding = new Thickness(8, 0, 8, 0) };   // RemoveFrom
             AutomationProperties.SetName(unlink, "Unlink " + p.Name);
+            ToolTipService.SetToolTip(unlink, "Unlink");
+            unlink.Click += async (_, _) => { if (await AskUnlinkAsync(p)) await ChangeAsync("-unlink", p.Id); };
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { folder, unlink } };
             Grid.SetColumn(buttons, 1);
 
@@ -245,6 +235,25 @@ public sealed partial class MainWindow : Window
             card.Children.Add(buttons);
             Phones.Children.Add(card);
         }
+    }
+
+    async Task<bool> AskUnlinkAsync(LinkedPhone phone)
+    {
+        if (_changing) return false;
+        _changing = true;
+        try
+        {
+            return await new ContentDialog
+            {
+                XamlRoot = Content.XamlRoot,
+                Title = "Unlink " + phone.Name + "?",
+                Content = "This computer stops syncing it until you link it again. Your copied photos stay. This computer stays in the phone's list until you unlink it there too.",
+                PrimaryButtonText = "Unlink",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Close
+            }.ShowAsync() == ContentDialogResult.Primary;
+        }
+        finally { _changing = false; }
     }
 
     async void LinkAnother_Click(object sender, RoutedEventArgs e)

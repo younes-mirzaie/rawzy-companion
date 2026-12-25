@@ -179,7 +179,8 @@ struct Options: View {
                 ForEach(page.phones) { phone in
                     row(phone.name, phone.folder, error: phone.error) {
                         Button("Change Folder…") { core.chooseFolder(for: phone) }.accessibilityLabel("Change the folder for \(phone.name)")
-                        Button("Unlink…") { unlinking = phone }.accessibilityLabel("Unlink \(phone.name)")
+                        Button { unlinking = phone } label: { Image(systemName: "minus.circle") }
+                            .buttonStyle(.borderless).help("Unlink").accessibilityLabel("Unlink \(phone.name)")
                     }
                 }
                 if !page.phones.isEmpty {
