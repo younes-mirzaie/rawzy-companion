@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -24,7 +25,7 @@ var (
 	errPair        = errors.New("the phone doesn't know this computer any more. Try again to pair with it")
 	errUnreachable = errors.New("can't reach the phone. Check that Rawzy is open there with Web access on, and that both are on the same Wi-Fi")
 	errPausing     = errors.New("the phone is pausing. Try again in a moment")
-	errDiffers     = errors.New("a copy differs from the photo on the phone. Try again to copy it once more")
+	errDiffers     = errors.New("a copy differs from the original on the phone. Try again to copy it once more")
 	errStopped     = errors.New("the copy stopped early. Keep Rawzy open on the phone, then try again")
 )
 
@@ -36,10 +37,9 @@ func phoneLeft(err error) bool {
 // how long the phone may go silent before a copy counts as stopped
 var stall = 30 * time.Second
 
-// no proxies: the phone is on the same network
+// no proxies: the phone is on the same network. Each request brings its own time limit.
 var client = &http.Client{Transport: &http.Transport{
-	DialContext:           (&net.Dialer{Timeout: 6 * time.Second}).DialContext,
-	ResponseHeaderTimeout: time.Minute,
+	DialContext: (&net.Dialer{Timeout: 6 * time.Second}).DialContext,
 }}
 
 type photo struct {
@@ -86,12 +86,16 @@ func deviceName() string {
 	return strings.TrimSuffix(name, ".local")
 }
 
-func (p *phone) do(ctx context.Context, method, path, body string) (*http.Response, error) {
+// do asks the phone; headers are names and values in turn.
+func (p *phone) do(ctx context.Context, method, path, body string, headers ...string) (*http.Response, error) {
 	r, err := http.NewRequestWithContext(ctx, method, p.base+path, strings.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 	r.Header.Set("X-Device", url.PathEscape(deviceName()))
+	for i := 0; i < len(headers); i += 2 {
+		r.Header.Set(headers[i], headers[i+1])
+	}
 	if p.token != "" {
 		r.AddCookie(&http.Cookie{Name: "raws", Value: p.token})
 	}
@@ -99,7 +103,7 @@ func (p *phone) do(ctx context.Context, method, path, body string) (*http.Respon
 	if err != nil {
 		return nil, errUnreachable
 	}
-	if a.StatusCode == http.StatusOK {
+	if a.StatusCode == http.StatusOK || a.StatusCode == http.StatusPartialContent {
 		return a, nil
 	}
 	defer a.Body.Close()
@@ -162,7 +166,7 @@ func (p *phone) prove(ph photo, file string) error {
 	if _, err := io.Copy(h, f); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(closing, time.Minute)
+	ctx, cancel := context.WithTimeout(closing, 15*time.Minute) // the phone reads its own whole file, too
 	defer cancel()
 	a, err := p.do(ctx, "POST", "/api/copied/"+url.PathEscape(ph.ID), hex.EncodeToString(h.Sum(nil)))
 	if err == nil {
@@ -171,38 +175,63 @@ func (p *phone) prove(ph photo, file string) error {
 	return err
 }
 
-// copyTo writes one photo to w and reports each step's byte count.
-func (p *phone) copyTo(w io.Writer, ph photo, step func(int)) error {
+// copyTo writes one photo to f and reports each step's byte count. When f has the start of it from
+// an earlier try, with this tag, it goes on from there. It returns the tag of what f has now.
+func (p *phone) copyTo(f *os.File, ph photo, tag string, step func(int)) (string, error) {
+	var got int64
+	var headers []string
+	if tag != "" {
+		var err error
+		if got, err = f.Seek(0, io.SeekEnd); err != nil {
+			return "", err
+		}
+		headers = []string{"Range", fmt.Sprintf("bytes=%d-", got), "If-Range", tag}
+	}
 	ctx, cancel := context.WithCancel(closing)
 	defer cancel()
-	a, err := p.do(ctx, "GET", "/raw/"+url.PathEscape(ph.ID), "")
+	quiet := time.AfterFunc(time.Minute, cancel)
+	defer quiet.Stop()
+	a, err := p.do(ctx, "GET", "/raw/"+url.PathEscape(ph.ID), "", headers...)
 	if err != nil {
-		return err
+		return tag, err
 	}
 	defer a.Body.Close()
-	quiet := time.AfterFunc(stall, cancel)
-	defer quiet.Stop()
+	if a.StatusCode == http.StatusPartialContent {
+		if !strings.HasPrefix(a.Header.Get("Content-Range"), fmt.Sprintf("bytes %d-", got)) {
+			return "", errStopped
+		}
+		step(int(got))
+	} else if got > 0 { // it changed on the phone: from the start
+		got = 0
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			return "", err
+		}
+		if err := f.Truncate(0); err != nil {
+			return "", err
+		}
+	}
+	tag = a.Header.Get("ETag")
+	quiet.Reset(stall)
 	buf := make([]byte, 256<<10)
-	var got int64
 	for {
 		n, err := a.Body.Read(buf)
 		if n > 0 {
 			quiet.Reset(stall)
-			if _, e := w.Write(buf[:n]); e != nil {
-				return e
+			if _, e := f.Write(buf[:n]); e != nil {
+				return "", e
 			}
 			got += int64(n)
 			step(n)
 		}
-		if err == io.EOF {
+		if err != nil {
 			break
 		}
-		if err != nil {
-			return errStopped
-		}
 	}
-	if got != ph.Size {
-		return errStopped
+	if got > ph.Size {
+		return "", errStopped // it is another file by now
 	}
-	return nil
+	if got < ph.Size {
+		return tag, errStopped
+	}
+	return tag, nil
 }

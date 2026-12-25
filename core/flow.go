@@ -105,6 +105,7 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 	several := len(phones) > 1
 	var problems []string
 	var total, copied int
+	videos := false
 	synced := map[string]bool{}
 	for _, p := range there {
 		s.cfg.remember(p) // it may have a new address
@@ -114,8 +115,8 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 		}
 		l := phones[i]
 		synced[l.Token] = true
-		t, c, err := s.copyFrom(p, l, several)
-		total, copied = total+t, copied+c
+		t, c, v, err := s.copyFrom(p, l, several)
+		total, copied, videos = total+t, copied+c, videos || v
 		s.due[l.Token] = time.Now().Add(syncAgain)
 		switch {
 		case err == nil:
@@ -138,15 +139,15 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 	case len(problems) > 0:
 		v.Title, v.Button = "Sync stopped", "Try again"
 		if copied > 0 {
-			v.Detail = count(copied) + " copied. "
+			v.Detail = count(copied, videos) + " copied. "
 		}
 		v.Detail += strings.Join(problems, " ")
 	case total == 0:
-		v.Title, v.Detail = "No raw photos yet", "New ones on the phone are copied the next time you sync."
+		v.Title, v.Detail = "Nothing to copy yet", "What is new on the phone is copied the next time you sync."
 	case copied == 0:
-		v.Detail = count(total) + " from the phone."
+		v.Detail = count(total, videos) + " from the phone."
 	default:
-		v.Detail = count(copied) + " copied just now."
+		v.Detail = count(copied, videos) + " copied just now."
 	}
 	if asked {
 		for _, l := range phones {
@@ -166,9 +167,9 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 	return again
 }
 
-// copyFrom copies what is new on one phone. It returns how many photos the phone has and how many
-// were copied.
-func (s *screen) copyFrom(p *phone, l linked, several bool) (total, copied int, err error) {
+// copyFrom copies what is new on one phone. It returns how many photos the phone has, how many
+// were copied, and whether there are videos among them.
+func (s *screen) copyFrom(p *phone, l linked, several bool) (total, copied int, videos bool, err error) {
 	from := ""
 	if several {
 		from = " from " + l.name()
@@ -176,7 +177,7 @@ func (s *screen) copyFrom(p *phone, l linked, several bool) (total, copied int, 
 	s.put(view{Title: "Looking for new photos" + from, Busy: true, Progress: -1})
 	photos, err := p.list()
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, false, err
 	}
 	folder := s.cfg.folder(l)
 	if !filepath.IsAbs(l.Folder) && l.Folder != "" {
@@ -184,7 +185,7 @@ func (s *screen) copyFrom(p *phone, l linked, several bool) (total, copied int, 
 	}
 	// a folder on a drive that isn't there must not be made anew somewhere else
 	if i, err := os.Stat(folder); err != nil || !i.IsDir() {
-		return 0, 0, errors.New("the photo folder isn't there. Connect the drive it is on, or choose another folder in Settings")
+		return 0, 0, false, errors.New("the photo folder isn't there. Connect the drive it is on, or choose another folder in Settings")
 	}
 	copied, err = syncTo(folder, p, photos, func(at progress) {
 		if at.checking {
@@ -198,7 +199,8 @@ func (s *screen) copyFrom(p *phone, l linked, several bool) (total, copied int, 
 			Progress: float64(at.done) / float64(max(at.total, 1)),
 		})
 	})
-	return len(photos), copied, err
+	videos = slices.ContainsFunc(photos, func(ph photo) bool { return strings.EqualFold(filepath.Ext(ph.Name), ".mov") })
+	return len(photos), copied, videos, err
 }
 
 func sentence(err error) string {

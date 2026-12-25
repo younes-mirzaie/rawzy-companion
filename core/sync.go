@@ -14,7 +14,13 @@ import (
 	"time"
 )
 
-func count(n int) string {
+func count(n int, videos bool) string {
+	if videos {
+		if n == 1 {
+			return "1 file"
+		}
+		return fmt.Sprintf("%d photos and videos", n)
+	}
 	if n == 1 {
 		return "1 raw photo"
 	}
@@ -97,12 +103,21 @@ func syncTo(folder string, p *phone, photos []photo, show func(progress)) (int, 
 	return len(todo), nil
 }
 
-// closing ends when the window closes; copying is held while there is a .part file, so that closing
-// can wait for its removal.
+// closing ends when the window closes; copying is held while a .part file is being written, so that
+// closing can wait to remove it.
 var (
 	closing, stopCopying = context.WithCancel(context.Background())
 	copying              sync.Mutex
+	// the .part files that can be gone on with when the phone is back, and the tag of what they are of
+	unfinished = map[string]string{}
 )
+
+// removeUnfinished is for the end, with copying held.
+func removeUnfinished() {
+	for part := range unfinished {
+		os.Remove(part)
+	}
+}
 
 // copyOne writes to a .part file first, so a photo is only ever there whole.
 func copyOne(folder string, p *phone, ph photo, step func(int)) error {
@@ -116,11 +131,17 @@ func copyOne(folder string, p *phone, ph photo, step func(int)) error {
 	defer copying.Unlock()
 	to := filepath.Join(folder, ph.Name)
 	part := to + ".part"
-	f, err := os.Create(part)
+	tag := unfinished[part]
+	delete(unfinished, part)
+	how := os.O_WRONLY | os.O_CREATE
+	if tag == "" {
+		how |= os.O_TRUNC
+	}
+	f, err := os.OpenFile(part, how, 0o666)
 	if err != nil {
 		return cantWrite(err)
 	}
-	err = p.copyTo(f, ph, step)
+	tag, err = p.copyTo(f, ph, tag, step)
 	if err == nil {
 		err = f.Sync() // on the drive, before the phone hears of it
 	}
@@ -131,6 +152,10 @@ func copyOne(folder string, p *phone, ph photo, step func(int)) error {
 		when := time.UnixMilli(ph.Date)
 		os.Chtimes(part, when, when) // the date is a nicety: the copy is good without it
 		err = os.Rename(part, to)
+	}
+	if phoneLeft(err) && tag != "" {
+		unfinished[part] = tag
+		return err
 	}
 	if err != nil {
 		os.Remove(part)

@@ -117,7 +117,7 @@ final class Core: ObservableObject {
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.prompt = "Choose"
-        panel.message = phone.map { "Choose the folder for raw photos from \($0.name)." } ?? "Choose the folder for your raw photos."
+        panel.message = phone.map { "Choose the folder for \($0.name)." } ?? "Choose the folder for your raw photos."
         guard panel.runModal() == .OK, let folder = panel.url else { return }
         startOver(["-folder", folder.path] + (phone.map { ["-phone", $0.id] } ?? []))
     }

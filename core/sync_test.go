@@ -78,6 +78,42 @@ func TestBrokenCopyLeavesNothing(t *testing.T) {
 	}
 }
 
+func TestGoesOnWhereItStopped(t *testing.T) {
+	for _, changed := range []bool{false, true} {
+		dir := t.TempDir()
+		content, tag, cut := "0123456789", `"1"`, true
+		var asked []string
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			asked = append(asked, r.Header.Get("Range"))
+			w.Header().Set("ETag", tag)
+			if cut {
+				w.Header().Set("Content-Length", "10")
+				io.WriteString(w, content[:4])
+				return
+			}
+			http.ServeContent(w, r, "a.mov", time.Time{}, strings.NewReader(content))
+		}))
+		p, l := &phone{base: s.URL}, []photo{{ID: "1", Name: "a.mov", Size: 10}}
+		if _, err := syncTo(dir, p, l, func(progress) {}); !errors.Is(err, errStopped) {
+			t.Fatal(err)
+		}
+		if n := names(t, dir); len(n) != 1 || n[0] != "a.mov.part" {
+			t.Fatal(n)
+		}
+		cut = false
+		if changed {
+			content, tag = "abcdefghij", `"2"`
+		}
+		if n, err := syncTo(dir, p, l, func(progress) {}); n != 1 || err != nil {
+			t.Fatal(n, err)
+		}
+		if b, _ := os.ReadFile(filepath.Join(dir, "a.mov")); string(b) != content || asked[1] != "bytes=4-" || len(unfinished) != 0 {
+			t.Fatal(string(b), asked, unfinished)
+		}
+		s.Close()
+	}
+}
+
 func TestSilentPhone(t *testing.T) {
 	defer func(d time.Duration) { stall = d }(stall)
 	stall = 100 * time.Millisecond

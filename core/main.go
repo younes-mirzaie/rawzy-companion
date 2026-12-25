@@ -154,6 +154,7 @@ func main() {
 		time.AfterFunc(5*time.Second, func() { os.Exit(0) })
 		stopCopying()
 		copying.Lock()
+		removeUnfinished()
 		os.Exit(0)
 	}()
 	s.put(view{Title: "Starting", Busy: true, Progress: -1})
