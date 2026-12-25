@@ -187,18 +187,7 @@ func (s *screen) copyFrom(p *phone, l linked, several bool) (total, copied int, 
 	if i, err := os.Stat(folder); err != nil || !i.IsDir() {
 		return 0, 0, false, errors.New("the photo folder isn't there. Connect the drive it is on, or choose another folder in Settings")
 	}
-	var faster func(time.Duration) bool
-	if p.direct && runtime.GOOS == "darwin" { // only the Mac app makes direct links
-		defer s.stopDirect()
-		faster = func(wait time.Duration) bool {
-			if !s.direct {
-				s.direct = true
-				s.put(s.last)
-			}
-			return p.goDirect(&s.links, wait)
-		}
-	}
-	copied, err = syncTo(folder, p, photos, faster, func(at progress) {
+	copied, err = syncTo(folder, p, photos, func(at progress) {
 		if at.checking {
 			s.put(view{Title: fmt.Sprintf("Checking %d of %d", at.index, at.count) + from, Detail: at.name,
 				Progress: float64(at.index-1) / float64(at.count)})
@@ -212,15 +201,6 @@ func (s *screen) copyFrom(p *phone, l linked, several bool) (total, copied int, 
 	})
 	videos = slices.ContainsFunc(photos, func(ph photo) bool { return strings.EqualFold(filepath.Ext(ph.Name), ".mov") })
 	return len(photos), copied, videos, err
-}
-
-// stopDirect has the window end its direct links and stop looking, which takes battery.
-func (s *screen) stopDirect() {
-	if s.direct {
-		s.direct = false
-		s.links.forget()
-		s.put(s.last)
-	}
 }
 
 func sentence(err error) string {

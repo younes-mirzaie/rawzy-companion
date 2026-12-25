@@ -57,8 +57,6 @@ type phone struct {
 	name        string // what it calls itself, once known; newer phones say
 	known       bool   // it proved that this computer is paired with it
 	noCode      bool   // it links by QR code only
-	direct      bool   // it can be reached by a direct link too
-	wifi        string // its base on Wi-Fi, while base is a direct link
 }
 
 // baseURL turns what someone typed (192.168.1.20, http://192.168.1.20:8096/) into http://host:port.

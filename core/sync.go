@@ -51,9 +51,8 @@ var differs = map[string]bool{}
 
 // syncTo copies every photo whose name isn't in the folder yet and returns how many it copied. A
 // file that is there stays as it is whatever its size, because photo editors write their changes
-// into DNG files. A phone that clears copied photos is then told which ones are here exactly. When there
-// is much to copy, faster, if there is one, may move the phone to a direct link.
-func syncTo(folder string, p *phone, photos []photo, faster func(wait time.Duration) bool, show func(progress)) (int, error) {
+// into DNG files. A phone that clears copied photos is then told which ones are here exactly.
+func syncTo(folder string, p *phone, photos []photo, show func(progress)) (int, error) {
 	var todo, unproven []photo
 	at := progress{}
 	for _, ph := range photos {
@@ -72,27 +71,19 @@ func syncTo(folder string, p *phone, photos []photo, faster func(wait time.Durat
 		at.total += ph.Size
 	}
 	at.count = len(todo)
-	last, tried := time.Time{}, time.Time{}
+	last := time.Time{}
 	for i, ph := range todo {
-		if faster != nil && p.wifi == "" && at.total-at.done > worthDirect && time.Since(tried) > time.Minute {
-			faster(10 * time.Second)
-			tried = time.Now()
-		}
 		at.index, at.name = i+1, ph.Name
-		before := at.done
-		err := p.orWifi(func() error {
-			at.done = before
-			return copyOne(folder, p, ph, func(n int) {
-				at.done += int64(n)
-				if time.Since(last) > 200*time.Millisecond {
-					last = time.Now()
-					show(at)
-				}
-			})
+		err := copyOne(folder, p, ph, func(n int) {
+			at.done += int64(n)
+			if time.Since(last) > 200*time.Millisecond {
+				last = time.Now()
+				show(at)
+			}
 		})
 		if err == nil && ph.Copied != nil {
 			to := filepath.Join(folder, ph.Name)
-			if err = p.orWifi(func() error { return p.prove(ph, to) }); errors.Is(err, errDiffers) {
+			if err = p.prove(ph, to); errors.Is(err, errDiffers) {
 				os.Remove(to) // made a moment ago and damaged; the next sync copies it again
 			}
 		}
@@ -102,7 +93,7 @@ func syncTo(folder string, p *phone, photos []photo, faster func(wait time.Durat
 	}
 	for i, ph := range unproven {
 		show(progress{index: i + 1, count: len(unproven), name: ph.Name, checking: true})
-		err := p.orWifi(func() error { return p.prove(ph, filepath.Join(folder, ph.Name)) })
+		err := p.prove(ph, filepath.Join(folder, ph.Name))
 		if errors.Is(err, errDiffers) {
 			differs[ph.ID] = true
 		} else if phoneLeft(err) || errors.Is(err, errPair) {

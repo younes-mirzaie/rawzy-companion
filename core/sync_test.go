@@ -48,7 +48,7 @@ func TestAddsOnlyWhatIsMissing(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "a.dng"), []byte("edited here"), 0o644)
 	l := []photo{{ID: "1", Name: "a.dng", Size: 5}, {ID: "2", Name: "b.dng", Size: 5, Date: 1700000000000}, {ID: "3", Name: "../c.dng", Size: 5}}
-	if n, err := syncTo(dir, fakePhone(t, false), l, nil, func(progress) {}); err != nil || n != 1 {
+	if n, err := syncTo(dir, fakePhone(t, false), l, func(progress) {}); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "a.dng")); string(b) != "edited here" {
@@ -69,7 +69,7 @@ func TestBrokenCopyLeavesNothing(t *testing.T) {
 	for _, short := range []bool{true, false} {
 		dir := t.TempDir()
 		size := int64(10)
-		if _, err := syncTo(dir, fakePhone(t, short), []photo{{ID: "1", Name: "a.dng", Size: size}}, nil, func(progress) {}); !errors.Is(err, errStopped) {
+		if _, err := syncTo(dir, fakePhone(t, short), []photo{{ID: "1", Name: "a.dng", Size: size}}, func(progress) {}); !errors.Is(err, errStopped) {
 			t.Fatal(err)
 		}
 		if n := names(t, dir); len(n) != 0 {
@@ -94,7 +94,7 @@ func TestGoesOnWhereItStopped(t *testing.T) {
 			http.ServeContent(w, r, "a.mov", time.Time{}, strings.NewReader(content))
 		}))
 		p, l := &phone{base: s.URL}, []photo{{ID: "1", Name: "a.mov", Size: 10}}
-		if _, err := syncTo(dir, p, l, nil, func(progress) {}); !errors.Is(err, errStopped) {
+		if _, err := syncTo(dir, p, l, func(progress) {}); !errors.Is(err, errStopped) {
 			t.Fatal(err)
 		}
 		if n := names(t, dir); len(n) != 1 || n[0] != "a.mov.part" {
@@ -104,65 +104,13 @@ func TestGoesOnWhereItStopped(t *testing.T) {
 		if changed {
 			content, tag = "abcdefghij", `"2"`
 		}
-		if n, err := syncTo(dir, p, l, nil, func(progress) {}); n != 1 || err != nil {
+		if n, err := syncTo(dir, p, l, func(progress) {}); n != 1 || err != nil {
 			t.Fatal(n, err)
 		}
 		if b, _ := os.ReadFile(filepath.Join(dir, "a.mov")); string(b) != content || asked[1] != "bytes=4-" || len(unfinished) != 0 {
 			t.Fatal(string(b), asked, unfinished)
 		}
 		s.Close()
-	}
-}
-
-func TestDirectLink(t *testing.T) {
-	content := strings.Repeat("0123456789", 6e6)
-	broken := false
-	serve := func(direct bool) (*httptest.Server, *int) {
-		n := new(int)
-		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/api/hello" {
-				key := sha256.Sum256([]byte("mine"))
-				mac := hmac.New(sha256.New, key[:])
-				mac.Write([]byte(r.URL.Query().Get("nonce")))
-				fmt.Fprintf(w, `{"app":"Raw Photos","direct":true,"proof":"%x"}`, mac.Sum(nil))
-				return
-			}
-			*n++
-			w.Header().Set("ETag", `"1"`)
-			if direct && broken {
-				w.Header().Set("Content-Length", fmt.Sprint(len(content)))
-				io.WriteString(w, content[:30e6])
-				return
-			}
-			http.ServeContent(w, r, "a.mov", time.Time{}, strings.NewReader(content))
-		}))
-		t.Cleanup(s.Close)
-		return s, n
-	}
-	wifi, onWifi := serve(false)
-	link, onLink := serve(true)
-	for _, broken = range []bool{false, true} {
-		*onWifi, *onLink = 0, 0
-		d := &directLinks{came: make(chan struct{}, 1)}
-		p := &phone{base: wifi.URL, token: "mine"}
-		time.AfterFunc(50*time.Millisecond, func() { d.add(strings.TrimPrefix(link.URL, "http://")) })
-		dir, done := t.TempDir(), int64(0)
-		n, err := syncTo(dir, p, []photo{{ID: "1", Name: "a.mov", Size: int64(len(content))}},
-			func(w time.Duration) bool { return p.goDirect(d, w) }, func(at progress) { done = max(done, at.done) })
-		if n != 1 || err != nil || done > int64(len(content)) {
-			t.Fatal(n, err, done)
-		}
-		if b, _ := os.ReadFile(filepath.Join(dir, "a.mov")); string(b) != content {
-			t.Fatal("not the same")
-		}
-		if *onLink != 1 || (*onWifi == 1) != broken || (p.base == wifi.URL) != broken {
-			t.Fatal(broken, *onLink, *onWifi, p.base)
-		}
-	}
-	d := &directLinks{came: make(chan struct{}, 1)}
-	d.add(strings.TrimPrefix(link.URL, "http://"))
-	if p := (&phone{base: wifi.URL, token: "another"}); p.goDirect(d, 50*time.Millisecond) || p.base != wifi.URL {
-		t.Fatal("went to a phone that isn't linked")
 	}
 }
 
@@ -178,7 +126,7 @@ func TestSilentPhone(t *testing.T) {
 	}))
 	defer s.Close()
 	defer close(quit)
-	if _, err := syncTo(t.TempDir(), &phone{base: s.URL}, []photo{{ID: "1", Name: "a.dng", Size: 10}}, nil, func(progress) {}); !errors.Is(err, errStopped) {
+	if _, err := syncTo(t.TempDir(), &phone{base: s.URL}, []photo{{ID: "1", Name: "a.dng", Size: 10}}, func(progress) {}); !errors.Is(err, errStopped) {
 		t.Fatal(err)
 	}
 }
@@ -282,7 +230,7 @@ func TestClosingMidCopy(t *testing.T) {
 	}))
 	defer s.Close()
 	dir := t.TempDir()
-	_, err := syncTo(dir, &phone{base: s.URL}, []photo{{ID: "1", Name: "a.dng", Size: 2000}}, nil, func(progress) { stopCopying() })
+	_, err := syncTo(dir, &phone{base: s.URL}, []photo{{ID: "1", Name: "a.dng", Size: 2000}}, func(progress) { stopCopying() })
 	if err == nil || len(names(t, dir)) != 0 {
 		t.Fatal(err, names(t, dir))
 	}
@@ -333,7 +281,7 @@ func TestProvesExactCopies(t *testing.T) {
 	l := []photo{{ID: "same", Name: "same.dng", Size: 5, Copied: &no}, {ID: "edited", Name: "edited.dng", Size: 5, Copied: &no}, {ID: "longer", Name: "longer.dng", Size: 5, Copied: &no},
 		{ID: "done", Name: "done.dng", Size: 5, Copied: &yes}, {ID: "off", Name: "off.dng", Size: 5}, {ID: "new", Name: "new.dng", Size: 5, Copied: &no}}
 	for range 2 {
-		if _, err := syncTo(dir, &phone{base: s.URL}, l, nil, func(progress) {}); err != nil {
+		if _, err := syncTo(dir, &phone{base: s.URL}, l, func(progress) {}); err != nil {
 			t.Fatal(err)
 		}
 		l[0].Copied, l[5].Copied = &yes, &yes
@@ -341,7 +289,7 @@ func TestProvesExactCopies(t *testing.T) {
 	if fmt.Sprint(proven, wrong) != "[new same] [edited]" {
 		t.Fatal(proven, wrong)
 	}
-	if n, err := syncTo(dir, &phone{base: s.URL}, []photo{{ID: "damaged", Name: "damaged.dng", Size: 5, Copied: &no}}, nil, func(progress) {}); n != 0 || !errors.Is(err, errDiffers) {
+	if n, err := syncTo(dir, &phone{base: s.URL}, []photo{{ID: "damaged", Name: "damaged.dng", Size: 5, Copied: &no}}, func(progress) {}); n != 0 || !errors.Is(err, errDiffers) {
 		t.Fatal(n, err)
 	}
 	if n := names(t, dir); len(n) != 6 {

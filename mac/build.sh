@@ -17,7 +17,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$out"
 
 for arch in arm64 x86_64; do
   (cd ../core && CGO_ENABLED=0 GOOS=darwin GOARCH=${arch/x86_64/amd64} go build -trimpath -ldflags "$flags" -o "$work/core-$arch" .)
-  swiftc -O -swift-version 5 -parse-as-library -target $arch-apple-macos13.0 -o "$work/app-$arch" App.swift Core.swift Direct.swift
+  swiftc -O -swift-version 5 -parse-as-library -target $arch-apple-macos13.0 -o "$work/app-$arch" App.swift Core.swift
 done
 lipo -create "$work"/core-* -output "$app/Contents/MacOS/sync-core"
 lipo -create "$work"/app-* -output "$app/Contents/MacOS/Rawzy"

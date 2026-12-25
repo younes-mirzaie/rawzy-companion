@@ -22,7 +22,6 @@ struct Page: Decodable {
     var phones: [LinkedPhone] = []
     var updates = true
     var background = false
-    var direct = false
     var version = ""
 }
 
@@ -36,7 +35,6 @@ struct LinkedPhone: Decodable, Identifiable {
 final class Core: ObservableObject {
     @Published private(set) var page = Page() {
         didSet {
-            direct.look(page.direct)
             guard !page.version.isEmpty else { return }  // the core hasn't said yet
             Core.inBackground = page.background
             if Core.startedHidden && !page.background && !Delegate.hasWindow { NSApp.terminate(nil) }  // it was turned off
@@ -51,14 +49,12 @@ final class Core: ObservableObject {
         guard let event = NSAppleEventManager.shared().currentAppleEvent, event.eventID == AEEventID(kAEOpenApplication) else { return false }
         return event.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
     }()
-    private let direct = Direct()
     private var process = Process()
     private var answers = Pipe()
     private var run = 0
     private let app = Core.whereItIs()
 
     init() {
-        direct.found = { [weak self] address in self?.send(["direct": address]) }
         signal(SIGPIPE, SIG_IGN)  // answering a core that ended is no reason to quit
         start()
     }
