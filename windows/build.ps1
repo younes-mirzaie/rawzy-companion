@@ -1,7 +1,7 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 # If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 #
-# Builds ..\out\RawPhotosSync-Windows.zip. Needs the .NET 10 SDK and Go.
+# Builds ..\out\Rawzy-Windows.zip. Needs the .NET 10 SDK and Go.
 # -Version and -Releases are for testing updates: an older version that looks elsewhere for new ones.
 param([string]$Version, [string]$Releases, [string]$Out = "$PSScriptRoot\..\out")
 $ErrorActionPreference = 'Stop'
@@ -19,5 +19,5 @@ if (Test-Path $publish) { Remove-Item $publish -Recurse }
 dotnet publish "$PSScriptRoot\RawPhotosSync.csproj" -c Release -p:Platform=x64 -p:Version=$Version -o $publish; Check
 New-Item $Out -ItemType Directory -Force | Out-Null
 Rename-Item "$publish\RawPhotosSync.exe" 'Rawzy.exe'
-Compress-Archive "$publish\Rawzy.exe" "$Out\RawPhotosSync-Windows.zip" -Force
+Compress-Archive "$publish\Rawzy.exe" "$Out\Rawzy-Windows.zip" -Force
 Get-ChildItem $publish, $Out | Select-Object Name, Length

@@ -1,15 +1,14 @@
 # Other people's work in Rawzy
 
-Rawzy is open source under the [Mozilla Public License 2.0](../LICENSE).
+Rawzy is open source under the [Mozilla Public License 2.0](LICENSE).
 The apps also contain:
 
 | What | Where | License |
 |---|---|---|
-| [ZXing.Net](https://github.com/micjahn/ZXing.Net) reads the QR code | phone app | [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
-| [rsc.io/qr](https://github.com/rsc/qr) makes the QR code | sync app | BSD 3-Clause, below |
-| [Go](https://go.dev) runtime and library | sync app | BSD 3-Clause, below |
-| [.NET](https://github.com/dotnet/runtime) | phone app, sync app for Windows | [MIT](https://github.com/dotnet/runtime/blob/main/LICENSE.TXT) |
-| [Windows App SDK](https://github.com/microsoft/WindowsAppSDK) and WinUI | sync app for Windows | [Microsoft's license](https://www.nuget.org/packages/Microsoft.WindowsAppSDK.WinUI/2.7.2/License) |
+| [rsc.io/qr](https://github.com/rsc/qr) makes the QR code | both apps | BSD 3-Clause, below |
+| [Go](https://go.dev) runtime and library | both apps | BSD 3-Clause, below |
+| [.NET](https://github.com/dotnet/runtime) | Windows app | [MIT](https://github.com/dotnet/runtime/blob/main/LICENSE.TXT) |
+| [Windows App SDK](https://github.com/microsoft/WindowsAppSDK) and WinUI | Windows app | [Microsoft's license](https://www.nuget.org/packages/Microsoft.WindowsAppSDK.WinUI/2.7.2/License) |
 
 ## BSD 3-Clause
 

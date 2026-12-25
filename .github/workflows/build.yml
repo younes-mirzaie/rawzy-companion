@@ -1,0 +1,59 @@
+# Builds Rawzy. On main, a new number in VERSION becomes a
+# release, which is where installed copies look for updates.
+name: Rawzy
+on:
+  workflow_dispatch:
+  push:
+    paths-ignore: ["**.md"]
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - uses: actions/setup-go@v5
+        with: { go-version: stable, cache: false }
+      - run: go test .
+        working-directory: core
+      - run: windows/build.ps1
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: out/*.zip, compression-level: 0 }
+
+  mac:
+    runs-on: macos-26-intel   # the Apple silicon ones are often all taken; the build is for both
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: stable, cache: false }
+      - run: go test .
+        working-directory: core
+      - run: mac/build.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: out/*.zip, compression-level: 0 }
+
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: out }
+      - run: |
+          version=$(cat VERSION)
+          tag=v$version
+          if gh release view "$tag" >/dev/null 2>&1; then echo "$tag is already out"; exit; fi
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Rawzy $version" \
+            --notes "Copies the raw photos from Rawzy on the phone into the folder it is in. See [the guide](https://github.com/$GH_REPO/blob/main/README.md)." \
+            out/windows/Rawzy-Windows.zip out/mac/Rawzy-Mac.zip

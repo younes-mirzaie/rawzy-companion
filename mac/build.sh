@@ -2,7 +2,7 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 # If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 #
-# Builds ../out/RawPhotosSync-Mac.zip for Apple silicon and Intel. Needs Xcode's tools and Go.
+# Builds ../out/Rawzy-Mac.zip for Apple silicon and Intel. Needs Xcode's tools and Go.
 # VERSION, RELEASES and OUT are for testing updates: an older version that looks elsewhere for new ones.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -27,5 +27,5 @@ cp icon.icns "$app/Contents/Resources/"
 codesign --force --sign - "$app/Contents/MacOS/sync-core"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
-ditto -c -k --norsrc --noextattr --keepParent "$app" "$out/RawPhotosSync-Mac.zip"
+ditto -c -k --norsrc --noextattr --keepParent "$app" "$out/Rawzy-Mac.zip"
 ls -l "$out"

@@ -1,10 +1,11 @@
 # Rawzy for Windows and Mac
 
 A small app for Windows and Mac that copies the raw photos from Rawzy on the phone into the
-folder it is in, or one you choose.
+folder it is in, or one you choose. Rawzy for Windows 10 Mobile is in
+[homebrews-windows](https://github.com/younes-mirzaie/homebrews-windows/tree/main/raw-photos).
 
-1. Download it from [the newest release](https://github.com/younes-mirzaie/homebrews-windows/releases?q=raw-photos-sync):
-   `RawPhotosSync-Windows.zip` (Windows 10 version 1809 or later) or `RawPhotosSync-Mac.zip`
+1. Download it from [the newest release](https://github.com/younes-mirzaie/rawzy-companion/releases/latest):
+   `Rawzy-Windows.zip` (Windows 10 version 1809 or later) or `Rawzy-Mac.zip`
    (macOS 13 or later). Unzip it and move the app to the folder you want your photos in, or install it (below).
 2. On the phone, open Rawzy (0.4 or later) and turn on Web access.
 3. Open the app. The first time it shows a QR code: tap Scan QR code on the phone and point the
@@ -65,6 +66,10 @@ folder (`Raw Photos Sync/settings.json`, after the app's first name).
 ## Building
 
 `core/` is everything both systems share, in Go. `windows/` (WinUI 3) and `mac/` (SwiftUI) are its
-windows. Build with `windows/build.ps1` or `mac/build.sh`; `test/` runs the built app against a
-stand-in phone and a stand-in release; run it by hand. The workflow runs the core's own checks and
+windows. `art/` has the icon's drawings and `tools/render-art.js` makes the icon files from them. Build with
+`windows/build.ps1` or `mac/build.sh`. The workflow runs the core's own checks and
 builds both apps on every push, and on `main` a new number in `VERSION` becomes a release.
+
+## License
+
+[Mozilla Public License 2.0](LICENSE). Other people's work in the app is listed in [THIRD-PARTY.md](THIRD-PARTY.md).
