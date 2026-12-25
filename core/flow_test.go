@@ -92,3 +92,55 @@ func TestConfirmsNewPhone(t *testing.T) {
 		t.Fatal(l)
 	}
 }
+
+// The sync button on a phone starts a sync here, with and without syncing in the background, also
+// when the phone was away at first.
+func TestPhoneAsksForSync(t *testing.T) {
+	defer func(d time.Duration) { knockEvery = d }(knockEvery)
+	knockEvery = 50 * time.Millisecond
+	for _, background := range []bool{false, true} {
+		home := t.TempDir()
+		for _, v := range []string{"XDG_CONFIG_HOME", "AppData", "HOME"} {
+			t.Setenv(v, home)
+		}
+		key := sha256.Sum256([]byte("mine"))
+		var hellos, waits, lists atomic.Int32
+		phone := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/api/hello":
+				if hellos.Add(1) < 3 {
+					panic(http.ErrAbortHandler)
+				}
+				m := hmac.New(sha256.New, key[:])
+				m.Write([]byte(r.URL.Query().Get("nonce")))
+				fmt.Fprintf(w, `{"app":"Raw Photos","proof":%q,"wait":true}`, hex.EncodeToString(m.Sum(nil)))
+			case "/api/wait":
+				if c, err := r.Cookie("raws"); err != nil || c.Value != "mine" {
+					w.WriteHeader(http.StatusUnauthorized)
+				} else if waits.Add(1) == 1 {
+					w.WriteHeader(http.StatusNoContent)
+				} else {
+					fmt.Fprint(w, "sync")
+				}
+			case "/api/list":
+				lists.Add(1)
+				fmt.Fprint(w, `[{"id":"1","name":"1.dng","size":5}]`)
+			default:
+				fmt.Fprint(w, "12345")
+			}
+		}))
+		c := &config{Phones: []linked{{Address: strings.TrimPrefix(phone.URL, "http://"), Token: "mine", Waits: true}}, Background: background, base: t.TempDir()}
+		s := &screen{cfg: c, show: func(view) {}, answers: make(chan string), changed: make(chan struct{}, 1), due: map[string]time.Time{}}
+		if _, pressed := s.wait(view{Title: "Up to date", Button: "Sync again"}, time.Minute); !pressed || s.caller == nil {
+			t.Fatal("the button on the phone did nothing")
+		}
+		go s.run()
+		for i := 0; i < 100 && len(names(t, c.base)) == 0; i++ {
+			time.Sleep(20 * time.Millisecond)
+		}
+		if n := names(t, c.base); len(n) != 1 || waits.Load() < 2 || !c.phones()[0].Waits {
+			t.Fatal(background, n, waits.Load())
+		}
+		phone.CloseClientConnections()
+	}
+}

@@ -20,6 +20,7 @@ type linked struct {
 	Name    string `json:"name,omitempty"`   // what it calls itself; empty when it doesn't say
 	Called  string `json:"called,omitempty"` // the person's own name for it
 	Folder  string `json:"folder,omitempty"` // a whole path when it was chosen; otherwise inside the photo folder, or empty for that itself
+	Waits   bool   `json:"waits,omitempty"`  // it has a sync button
 	New     bool   `json:"new,omitempty"`    // nothing is copied until the person has confirmed its name and folder
 }
 
@@ -102,8 +103,8 @@ func (c *config) remember(p *phone) {
 		// the same phone linked once more has a new token, and since an update it may say its whole
 		// name, like iPhone 13 instead of iPhone or nothing
 		if l.Token == p.token || l.Address == address && strings.HasPrefix(p.name, l.Name) {
-			if l.Token != p.token || l.Address != address || p.name != "" && l.Name != p.name {
-				l.Address, l.Token = address, p.token
+			if l.Token != p.token || l.Address != address || p.name != "" && l.Name != p.name || l.Waits != p.waits {
+				l.Address, l.Token, l.Waits = address, p.token, p.waits
 				if p.name != "" {
 					l.Name = p.name
 				}
@@ -112,7 +113,7 @@ func (c *config) remember(p *phone) {
 			return
 		}
 	}
-	l := linked{Address: address, Token: p.token, Name: p.name, New: true}
+	l := linked{Address: address, Token: p.token, Name: p.name, Waits: p.waits, New: true}
 	if len(c.Phones) > 0 {
 		taken := func(folder string) bool {
 			return slices.ContainsFunc(c.Phones, func(o linked) bool { return sameFolder(c.folder(o), c.folder(linked{Folder: folder})) })

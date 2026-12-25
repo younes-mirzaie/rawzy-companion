@@ -58,6 +58,7 @@ type phone struct {
 	known       bool   // it proved that this computer is paired with it
 	noCode      bool   // it links by QR code only
 	direct      bool   // it can be reached by a direct link too
+	waits       bool   // it has a sync button that this side can wait for
 	wifi        string // its base on Wi-Fi, while base is a direct link
 }
 
@@ -105,7 +106,7 @@ func (p *phone) do(ctx context.Context, method, path, body string, headers ...st
 	if err != nil {
 		return nil, errUnreachable
 	}
-	if a.StatusCode == http.StatusOK || a.StatusCode == http.StatusPartialContent {
+	if a.StatusCode == http.StatusOK || a.StatusCode == http.StatusPartialContent || a.StatusCode == http.StatusNoContent {
 		return a, nil
 	}
 	defer a.Body.Close()

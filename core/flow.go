@@ -26,6 +26,10 @@ var lookAgain, syncAgain, goOn = 30 * time.Second, 5 * time.Minute, 5 * time.Sec
 
 // run syncs because the person asked, and shows what is wrong. It returns whether they ask again.
 func (s *screen) run() (again bool) {
+	if p := s.caller; p != nil {
+		s.caller = nil
+		return s.sync([]*phone{p}, false)
+	}
 	there := s.connect()
 	if len(there) == 0 {
 		return false
@@ -267,6 +271,10 @@ func (s *screen) connect() []*phone {
 		var pressed bool
 		if typed, pressed = s.wait(v, lookAgain); !pressed {
 			return nil
+		}
+		if p := s.caller; p != nil {
+			s.caller = nil
+			return []*phone{p}
 		}
 	}
 }

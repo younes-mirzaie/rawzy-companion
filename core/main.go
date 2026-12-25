@@ -9,6 +9,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"flag"
 	"os"
@@ -50,6 +51,7 @@ type screen struct {
 	notice           string // something to say once the photos are copied
 	show             func(view)
 	answers          chan string
+	caller           *phone        // its sync button ended the last wait
 	places           chan string   // a folder chosen for a new phone
 	changed          chan struct{} // holds one when a setting changed that a wait should end for
 
@@ -91,7 +93,8 @@ func (s *screen) put(v view) {
 }
 
 // wait shows a view until the button is pressed; the answer is what was typed, if there was a text
-// box. In the background it waits no longer than d. It also ends when the setting for that changes.
+// box. The sync button on a phone counts too, and makes it the caller. In the background it waits no
+// longer than d. It also ends when the setting for that changes.
 func (s *screen) wait(v view, d time.Duration) (answer string, pressed bool) {
 	if l := s.last; l.Title != v.Title || l.Detail != v.Detail || l.Button != v.Button || l.Busy {
 		s.put(v)
@@ -100,7 +103,11 @@ func (s *screen) wait(v view, d time.Duration) (answer string, pressed bool) {
 	if s.cfg.watching() {
 		later = time.After(d)
 	}
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
 	select {
+	case s.caller = <-calls(ctx, s.cfg.phones()):
+		return "", true
 	case a := <-s.answers:
 		s.last = view{} // the window took the button away
 		return strings.TrimSpace(a), true
@@ -193,7 +200,8 @@ func main() {
 		}
 	}
 	for asked := *link && s.linkAnother(); ; {
-		if time.Since(s.checked) > lookForUpdate { // the new version syncs when it starts
+		// the new version syncs when it starts; a phone that called wants its list asked for right away
+		if s.caller == nil && time.Since(s.checked) > lookForUpdate {
 			s.checked = time.Now().Round(0)
 			s.update(*app)
 		}
