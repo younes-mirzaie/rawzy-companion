@@ -111,7 +111,7 @@ func (s *screen) wait(v view, d time.Duration) (answer string, pressed bool) {
 }
 
 // how often to look for an update while it stays open, before a sync
-const lookForUpdate = 3 * time.Hour
+const lookForUpdate = 24 * time.Hour
 
 func main() {
 	app := flag.String("app", "", "the program or .app bundle this belongs to")
