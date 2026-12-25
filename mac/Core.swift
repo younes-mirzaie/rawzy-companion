@@ -170,7 +170,7 @@ final class Core: ObservableObject {
 
     private func stopped() {
         guard !page.restart else { return }
-        page = Page(title: "Rawzy stopped", detail: "Quit it and open it again.", busy: false,
+        page = Page(title: "Rawzy Companion stopped", detail: "Quit it and open it again.", busy: false,
                     folder: page.folder, phones: page.phones, updates: page.updates, background: page.background, version: page.version)
     }
 

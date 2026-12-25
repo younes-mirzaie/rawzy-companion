@@ -234,7 +234,7 @@ func localNetworkHint() string {
 	if runtime.GOOS != "darwin" {
 		return ""
 	}
-	return " Also check that Rawzy is allowed in System Settings, Privacy & Security, Local Network."
+	return " Also check that Rawzy Companion is allowed in System Settings, Privacy & Security, Local Network."
 }
 
 // connect finds the linked phones, or links the first one. None when it gave up waiting, to sync in

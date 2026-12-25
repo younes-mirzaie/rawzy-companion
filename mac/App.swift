@@ -9,14 +9,14 @@ struct RawPhotosSync: App {
     @StateObject var core = Core()
 
     var body: some Scene {
-        Window("Rawzy", id: "main") {
+        Window("Rawzy Companion", id: "main") {
             Content(core: core)
         }
         .windowResizability(.contentSize)
         Settings {
             Options(core: core)
         }
-        MenuBarExtra("Rawzy", systemImage: "photo.on.rectangle.angled",
+        MenuBarExtra("Rawzy Companion", systemImage: "photo.on.rectangle.angled",
                      isInserted: Binding(get: { core.page.background }, set: { _ in })) {
             MenuItems(core: core)
         }
@@ -58,12 +58,12 @@ struct MenuItems: View {
             Button(core.page.button) { core.reply("") }
         }
         Divider()
-        Button("Open Rawzy") {
+        Button("Open Rawzy Companion") {
             NSApp.setActivationPolicy(.regular)
             openWindow(id: "main")
             NSApp.activate(ignoringOtherApps: true)
         }
-        Button("Quit Rawzy") { NSApp.terminate(nil) }
+        Button("Quit Rawzy Companion") { NSApp.terminate(nil) }
     }
 }
 
@@ -193,7 +193,7 @@ struct Options: View {
                 Toggle(isOn: Binding(get: { page.background }, set: { core.setBackground($0) })) {
                     Text("Sync in the background")
                     if core.loginRefused {
-                        Text("macOS didn't let Rawzy open at login. Add it in System Settings, General, Login Items.")
+                        Text("macOS didn't let Rawzy Companion open at login. Add it in System Settings, General, Login Items.")
                     }
                 }
             } footer: {

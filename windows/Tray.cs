@@ -28,7 +28,7 @@ sealed class Tray : IDisposable
             Flags = 1 | 2 | 4 | 0x80,   // message, icon, tip, and the tip shown as usual
             Message = Called,
             Icon = LoadImageW(0, icon, 1, side, side, 0x10),   // an icon from a file
-            Tip = "Rawzy",
+            Tip = "Rawzy Companion",
             Version = 4,
         };
         SetWindowSubclass(window, _proc, 1, 0);
@@ -66,7 +66,7 @@ sealed class Tray : IDisposable
     void Menu(int x, int y)
     {
         nint menu = CreatePopupMenu();
-        AppendMenuW(menu, 0, OpenItem, "Open Rawzy");
+        AppendMenuW(menu, 0, OpenItem, "Open Rawzy Companion");
         AppendMenuW(menu, 0, QuitItem, "Quit");
         SetMenuDefaultItem(menu, OpenItem, 0);
         SetForegroundWindow(_window);   // or the menu stays when one clicks elsewhere

@@ -3,12 +3,12 @@
 <Window x:Class="RawPhotosSync.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Rawzy">
+        Title="Rawzy Companion">
     <Window.SystemBackdrop>
         <MicaBackdrop />
     </Window.SystemBackdrop>
     <Grid RowDefinitions="Auto,*,Auto">
-        <TitleBar x:Name="Bar" Title="Rawzy" BackRequested="Bar_BackRequested">
+        <TitleBar x:Name="Bar" Title="Rawzy Companion" BackRequested="Bar_BackRequested">
             <TitleBar.IconSource>
                 <ImageIconSource x:Name="BarIcon" />
             </TitleBar.IconSource>

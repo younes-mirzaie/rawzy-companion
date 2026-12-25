@@ -16,7 +16,7 @@ for scale in [1, 2] {
     NSColor(white: 0.47, alpha: 1).setFill()
     NSRect(origin: .zero, size: size).fill()
 
-    let text = NSAttributedString(string: "Drag Rawzy to Applications", attributes: [
+    let text = NSAttributedString(string: "Drag Rawzy Companion to Applications", attributes: [
         .font: NSFont.systemFont(ofSize: 22, weight: .semibold), .foregroundColor: NSColor.white])
     text.draw(at: NSPoint(x: (size.width - text.size().width) / 2, y: 290))
 

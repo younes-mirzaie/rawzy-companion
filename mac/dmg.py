@@ -3,12 +3,12 @@
 #
 # What dmg.sh puts in the disk image, for dmgbuild. dmg.swift draws the background to fit.
 work = defines["work"]
-files = [work + "/Rawzy.app"]
+files = [work + "/Rawzy Companion.app"]
 symlinks = {"Applications": "/Applications"}
 icon = "icon.icns"
 background = work + "/background.png"
 window_rect = ((240, 240), (560, 360))
-icon_locations = {"Rawzy.app": (150, 210), "Applications": (410, 210)}
+icon_locations = {"Rawzy Companion.app": (150, 210), "Applications": (410, 210)}
 icon_size = 112
 text_size = 13
 # no hide_extensions: the mark it leaves on the app breaks the signature

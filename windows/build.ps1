@@ -18,6 +18,6 @@ $publish = "$PSScriptRoot\bin\publish"
 if (Test-Path $publish) { Remove-Item $publish -Recurse }
 dotnet publish "$PSScriptRoot\RawPhotosSync.csproj" -c Release -p:Platform=x64 -p:Version=$Version -o $publish; Check
 New-Item $Out -ItemType Directory -Force | Out-Null
-Rename-Item "$publish\RawPhotosSync.exe" 'Rawzy.exe'
-Compress-Archive "$publish\Rawzy.exe" "$Out\Rawzy-Windows.zip" -Force
+Rename-Item "$publish\RawPhotosSync.exe" 'Rawzy Companion.exe'
+Compress-Archive "$publish\Rawzy Companion.exe" "$Out\Rawzy-Windows.zip" -Force
 Get-ChildItem $publish, $Out | Select-Object Name, Length

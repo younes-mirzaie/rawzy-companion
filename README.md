@@ -7,7 +7,7 @@ to a folder on your computer over local network.
 
 1. Download `Rawzy-Windows.zip` (Windows 10 version 1809 or later) or `Rawzy-Mac.dmg` (macOS 13 or later) from the
    [newest release](https://github.com/younes-mirzaie/rawzy-companion/releases/latest). Unzip it on Windows, or drag
-   Rawzy to Applications on a Mac, then open the app.
+   Rawzy Companion to Applications on a Mac, then open the app.
    It isn't signed, so allow it the first time: **More info**, **Run anyway** on Windows, or **System Settings**,
    **Privacy & Security**, **Open Anyway** on a Mac.
 2. In Rawzy on the phone, turn on **Web access** and scan the QR code on the computer.

@@ -12,7 +12,7 @@ flags="-s -w -X main.version=$version"
 [ -z "${RELEASES:-}" ] || flags+=" -X main.releasesURL=$RELEASES"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-app="$work/Rawzy.app"
+app="$work/Rawzy Companion.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$out"
 
 for arch in arm64 x86_64; do

@@ -14,6 +14,6 @@ python3 -m venv "$work/python"
 "$work/python/bin/pip" install -q dmgbuild==2.0.0
 swift dmg.swift "$work"
 rm -f "$out/Rawzy-Mac.dmg"
-"$work/python/bin/dmgbuild" -s dmg.py -D work="$work" Rawzy "$out/Rawzy-Mac.dmg"
+"$work/python/bin/dmgbuild" -s dmg.py -D work="$work" "Rawzy Companion" "$out/Rawzy-Mac.dmg"
 hdiutil verify -quiet "$out/Rawzy-Mac.dmg"
 ls -l "$out"

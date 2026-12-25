@@ -55,6 +55,6 @@ jobs:
           version=$(cat VERSION)
           tag=v$version
           if gh release view "$tag" >/dev/null 2>&1; then echo "$tag is already out"; exit; fi
-          gh release create "$tag" --target "$GITHUB_SHA" --title "Rawzy $version" \
-            --notes "Copies the raw photos from Rawzy on the phone into the folder it is in. See [the guide](https://github.com/$GH_REPO/blob/main/README.md)." \
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Rawzy Companion $version" \
+            --notes "Copies the raw photos from Rawzy on the phone to a folder on this computer. See [the guide](https://github.com/$GH_REPO/blob/main/README.md)." \
             out/windows/Rawzy-Windows.zip out/mac/Rawzy-Mac.dmg out/mac/Rawzy-Mac.zip

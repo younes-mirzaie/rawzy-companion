@@ -127,7 +127,7 @@ public sealed partial class MainWindow : Window
     void Show(View? v)
     {
         if (_view.Restart) return;
-        v ??= new View("Rawzy stopped", "Close it and open it again.", Folder: _view.Folder, Phones: _view.Phones, Updates: _view.Updates, Background: _view.Background, Version: _view.Version);
+        v ??= new View("Rawzy Companion stopped", "Close it and open it again.", Folder: _view.Folder, Phones: _view.Phones, Updates: _view.Updates, Background: _view.Background, Version: _view.Version);
         bool newQuestion = v.Ask != "" && v.Ask != _view.Ask;
         _view = v;
         if (v.Restart)

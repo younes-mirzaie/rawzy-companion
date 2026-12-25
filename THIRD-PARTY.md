@@ -1,6 +1,6 @@
-# Other people's work in Rawzy
+# Other people's work in Rawzy Companion
 
-Rawzy is open source under the [Mozilla Public License 2.0](LICENSE).
+Rawzy Companion is open source under the [Mozilla Public License 2.0](LICENSE).
 The apps also contain:
 
 | What | Where | License |
