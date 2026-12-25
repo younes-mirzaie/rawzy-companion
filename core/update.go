@@ -25,13 +25,13 @@ import (
 )
 
 const (
-	tagPrefix = "raw-photos-sync-v"
+	tagPrefix = "v"
 	maxUpdate = 300 << 20
 	oldSuffix = ".old"
 	newSuffix = ".new"
 )
 
-var releasesURL = "https://api.github.com/repos/younes-mirzaie/homebrews-windows/releases?per_page=50"
+var releasesURL = "https://api.github.com/repos/younes-mirzaie/rawzy-companion/releases?per_page=50"
 
 type release struct {
 	Tag        string `json:"tag_name"`
@@ -46,9 +46,9 @@ type release struct {
 
 func assetName() string {
 	if runtime.GOOS == "darwin" {
-		return "RawPhotosSync-Mac.zip"
+		return "Rawzy-Mac.zip"
 	}
-	return "RawPhotosSync-Windows.zip"
+	return "Rawzy-Windows.zip"
 }
 
 // newer compares versions like 0.3.0.

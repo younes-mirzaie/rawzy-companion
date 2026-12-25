@@ -101,7 +101,7 @@
                 <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="8" Margin="0,8,0,0">
                     <TextBlock x:Name="VersionText" VerticalAlignment="Center" Style="{StaticResource Note}" />
                     <HyperlinkButton Grid.Column="1" Content="Open source, Mozilla Public License 2.0" FontSize="12" Padding="4,2"
-                                     NavigateUri="https://github.com/younes-mirzaie/homebrews-windows/tree/main/raw-photos" />
+                                     NavigateUri="https://github.com/younes-mirzaie/rawzy-companion" />
                 </Grid>
             </StackPanel>
         </ScrollViewer>

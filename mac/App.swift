@@ -195,7 +195,7 @@ struct Options: View {
                 HStack {
                     Text(page.version.isEmpty ? "" : "Version \(page.version)")
                     Link("Open source, Mozilla Public License 2.0",
-                         destination: URL(string: "https://github.com/younes-mirzaie/homebrews-windows/tree/main/raw-photos")!)
+                         destination: URL(string: "https://github.com/younes-mirzaie/rawzy-companion")!)
                     Spacer()
                 }
                 .font(.caption).foregroundStyle(.secondary)
