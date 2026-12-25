@@ -302,8 +302,13 @@ func TestPhotoFolder(t *testing.T) {
 	if f := photoFolder(installed, &config{Folder: "chosen"}); f != "chosen" {
 		t.Fatal(f)
 	}
-	if f := photoFolder(filepath.Join(home, "Photos", "x"), &config{}); f != filepath.Join(home, "Photos") {
-		t.Fatal(f)
+	photos := filepath.Join(home, "Photos")
+	os.Mkdir(photos, 0o755)
+	if f := photoFolder(filepath.Join(photos, "x"), &config{}); f != photos || len(names(t, photos)) != 0 {
+		t.Fatal(f, names(t, photos))
+	}
+	if f := photoFolder(filepath.Join(home, "missing", "x"), &config{}); f != "" {
+		t.Fatal("photos where nothing can be written", f)
 	}
 }
 

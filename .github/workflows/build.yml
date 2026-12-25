@@ -34,8 +34,9 @@ jobs:
       - run: go test .
         working-directory: core
       - run: mac/build.sh
+      - run: mac/dmg.sh
       - uses: actions/upload-artifact@v4
-        with: { name: mac, path: out/*.zip, compression-level: 0 }
+        with: { name: mac, path: out/Rawzy-Mac.*, compression-level: 0 }
 
   release:
     if: github.ref == 'refs/heads/main'
@@ -56,4 +57,4 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then echo "$tag is already out"; exit; fi
           gh release create "$tag" --target "$GITHUB_SHA" --title "Rawzy $version" \
             --notes "Copies the raw photos from Rawzy on the phone into the folder it is in. See [the guide](https://github.com/$GH_REPO/blob/main/README.md)." \
-            out/windows/Rawzy-Windows.zip out/mac/Rawzy-Mac.zip
+            out/windows/Rawzy-Windows.zip out/mac/Rawzy-Mac.dmg out/mac/Rawzy-Mac.zip

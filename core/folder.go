@@ -10,8 +10,8 @@ import (
 	"strings"
 )
 
-// photoFolder is the chosen folder, or else the one the app is in, unless that is a place for apps.
-// Then it is empty: the person has to choose.
+// photoFolder is the chosen folder, or else the one the app is in, unless that is a place for apps
+// or can't be written to, like the disk image. Then it is empty: the person has to choose.
 func photoFolder(app string, cfg *config) string {
 	if cfg.Folder != "" {
 		return cfg.Folder
@@ -25,6 +25,12 @@ func photoFolder(app string, cfg *config) string {
 			return ""
 		}
 	}
+	f, err := os.CreateTemp(dir, ".rawzy-*")
+	if err != nil {
+		return ""
+	}
+	f.Close()
+	os.Remove(f.Name())
 	return dir
 }
 
