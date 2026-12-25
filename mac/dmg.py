@@ -11,4 +11,4 @@ window_rect = ((240, 240), (560, 360))
 icon_locations = {"Rawzy.app": (150, 210), "Applications": (410, 210)}
 icon_size = 112
 text_size = 13
-hide_extensions = ["Rawzy.app"]
+# no hide_extensions: the mark it leaves on the app breaks the signature

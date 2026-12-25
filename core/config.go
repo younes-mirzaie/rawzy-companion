@@ -100,8 +100,9 @@ func (c *config) remember(p *phone) {
 	address := strings.TrimPrefix(p.base, "http://")
 	for i := range c.Phones {
 		l := &c.Phones[i]
-		// the same phone linked once more has a new token
-		if l.Token == p.token || l.Address == address && l.Name == p.name {
+		// the same phone linked once more has a new token, and since an update it may say its whole
+		// name, like iPhone 13 instead of iPhone or nothing
+		if l.Token == p.token || l.Address == address && strings.HasPrefix(p.name, l.Name) {
 			if l.Token != p.token || l.Address != address || p.name != "" && l.Name != p.name {
 				l.Address, l.Token = address, p.token
 				if p.name != "" {

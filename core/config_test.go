@@ -75,6 +75,10 @@ func TestSeveralPhones(t *testing.T) {
 	if p := loadConfig().phones(); p[1].name() != "Work" || p[1].New || p[0].name() != "Renamed" || !p[2].New {
 		t.Fatal("names", p)
 	}
+	c.remember(&phone{base: "http://192.168.1.31:8096", token: "c3", name: "renamed 13"})
+	if p := c.phones(); len(p) != 3 || p[1].Token != "c3" || p[1].name() != "Work" || p[1].New {
+		t.Fatal("linked again after an update", p)
+	}
 	if folderName("../x") != "x" || folderName(" . ") != "Phone" {
 		t.Fatal(folderName("../x"))
 	}
