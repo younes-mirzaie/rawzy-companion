@@ -37,6 +37,7 @@ type view struct {
 	Phones     []phoneRow `json:"phones"`     // the linked ones
 	Updates    bool       `json:"updates"`    // it updates itself
 	Background bool       `json:"background"` // it keeps running and syncs by itself
+	Direct     bool       `json:"direct"`     // the window should look for direct links to phones
 	Version    string     `json:"version"`
 }
 
@@ -48,6 +49,9 @@ type screen struct {
 	show             func(view)
 	answers          chan string
 	changed          chan struct{} // holds one when a setting changed that a wait should end for
+
+	direct bool // looking for direct links or using one
+	links  directLinks
 
 	// for syncing in the background
 	last      view                 // what is shown
@@ -61,7 +65,7 @@ type screen struct {
 }
 
 func (s *screen) put(v view) {
-	v.Version = version
+	v.Version, v.Direct = version, s.direct
 	v.Phones, v.Updates, v.Background = s.cfg.shown()
 	switch len(v.Phones) {
 	case 0:
@@ -127,18 +131,21 @@ func main() {
 	if *unlink != "" {
 		cfg.forget(*unlink)
 	}
-	s := &screen{cfg: cfg, refused: *phone, refusal: refusal, show: func(v view) { out.Encode(v) }, answers: make(chan string), changed: make(chan struct{}, 1), checked: time.Now(), due: map[string]time.Time{}}
+	s := &screen{cfg: cfg, refused: *phone, refusal: refusal, show: func(v view) { out.Encode(v) }, answers: make(chan string), changed: make(chan struct{}, 1), links: directLinks{came: make(chan struct{}, 1)}, checked: time.Now(), due: map[string]time.Time{}}
 	go func() {
 		in := bufio.NewScanner(os.Stdin)
 		for in.Scan() {
 			var m struct {
 				Text                string
-				Updates, Background *bool // a setting that was changed
+				Direct              string // the address of a direct link
+				Updates, Background *bool  // a setting that was changed
 			}
 			if json.Unmarshal(in.Bytes(), &m) != nil {
 				continue
 			}
-			if m.Updates != nil {
+			if m.Direct != "" {
+				s.links.add(m.Direct)
+			} else if m.Updates != nil {
 				cfg.change(func() { cfg.NoUpdates = !*m.Updates })
 			} else if m.Background != nil {
 				cfg.change(func() { cfg.Background = *m.Background })

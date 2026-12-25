@@ -52,6 +52,7 @@ func hello(ctx context.Context, base, token string) (*phone, error) {
 	var answer struct {
 		App, Proof, Name string
 		Code             *bool // false on a phone without a typed code; older ones don't say
+		Direct           bool
 	}
 	if a.StatusCode == http.StatusUnauthorized {
 		return nil, errors.New("that phone needs a newer Rawzy. Update it in Unesbrews")
@@ -68,7 +69,7 @@ func hello(ctx context.Context, base, token string) (*phone, error) {
 	if token == "" || !hmac.Equal(proof, mac.Sum(nil)) {
 		return &phone{base: base, noCode: noCode}, nil
 	}
-	return &phone{base: base, token: token, name: answer.Name, known: true, noCode: noCode}, nil
+	return &phone{base: base, token: token, name: answer.Name, known: true, noCode: noCode, direct: answer.Direct}, nil
 }
 
 // lastKnown asks all the phones at once at their last addresses. It returns those that answer, in
