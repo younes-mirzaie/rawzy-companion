@@ -62,7 +62,7 @@ type screen struct {
 	synced    time.Time            // when everything on a phone was copied
 	result    view                 // of the last sync
 	resultAt  time.Time
-	checked   time.Time // when it looked for an update
+	checked   time.Time // when it looked for an update, by the clock on the wall so that sleep counts
 	scannedAt time.Time // when it looked for phones on the whole network
 	scanned   string    // and which network that was
 }
@@ -110,6 +110,9 @@ func (s *screen) wait(v view, d time.Duration) (answer string, pressed bool) {
 	return "", false
 }
 
+// how often to look for an update in the background
+const lookForUpdate = 3 * time.Hour
+
 func main() {
 	app := flag.String("app", "", "the program or .app bundle this belongs to")
 	chosen := flag.String("folder", "", "the folder the person chose for the photos, kept from now on")
@@ -136,7 +139,7 @@ func main() {
 	if *unlink != "" {
 		cfg.forget(*unlink)
 	}
-	s := &screen{cfg: cfg, refused: *phone, refusal: refusal, show: func(v view) { out.Encode(v) }, answers: make(chan string), places: make(chan string, 1), changed: make(chan struct{}, 1), links: directLinks{came: make(chan struct{}, 1)}, checked: time.Now(), due: map[string]time.Time{}}
+	s := &screen{cfg: cfg, refused: *phone, refusal: refusal, show: func(v view) { out.Encode(v) }, answers: make(chan string), places: make(chan string, 1), changed: make(chan struct{}, 1), links: directLinks{came: make(chan struct{}, 1)}, checked: time.Now().Round(0), due: map[string]time.Time{}}
 	go func() {
 		in := bufio.NewScanner(os.Stdin)
 		for in.Scan() {
@@ -191,8 +194,8 @@ func main() {
 	}
 	for asked := *link && s.linkAnother(); ; {
 		if cfg.watching() && !asked {
-			if time.Since(s.checked) > 24*time.Hour {
-				s.checked = time.Now()
+			if time.Since(s.checked) > lookForUpdate {
+				s.checked = time.Now().Round(0)
 				s.update(*app)
 			}
 			asked = s.watch()
