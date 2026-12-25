@@ -1,9 +1,9 @@
-# Rawzy for Windows and Mac
+# What's Rawzy Companion?
 
-Copies the raw photos from [Rawzy on your phone](https://github.com/younes-mirzaie/homebrews-windows/tree/main/raw-photos)
-to a folder on your computer over Wi-Fi. It never changes or deletes a file that is already there.
+Raw made Easy. Copies the raw photos through [Rawzy on your phone](https://github.com/younes-mirzaie/homebrews-windows/tree/main/raw-photos)
+to a folder on your computer over local network.
 
-## Get it
+## Downloads
 
 1. Download `Rawzy-Windows.zip` (Windows 10 version 1809 or later) or `Rawzy-Mac.zip` (macOS 13 or later) from the
    [newest release](https://github.com/younes-mirzaie/rawzy-companion/releases/latest), unzip it and open the app.
