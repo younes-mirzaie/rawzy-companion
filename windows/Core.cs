@@ -9,7 +9,7 @@ namespace RawPhotosSync;
 
 /// <summary>What the core (../core/main.go) wants shown.</summary>
 public sealed record View(string Title, string Detail = "", bool Busy = false, double Progress = -1,
-    string Ask = "", string Hint = "", string Error = "", byte[]? Qr = null, bool Digits = false, string Button = "", bool Pick = false, bool Restart = false, string Folder = "", IReadOnlyList<LinkedPhone>? Phones = null, bool Updates = true, bool Background = false, string Version = "");
+    string Ask = "", string Hint = "", string Answer = "", string Error = "", byte[]? Qr = null, bool Digits = false, string Button = "", bool Pick = false, string Place = "", bool Restart = false, string Folder = "", IReadOnlyList<LinkedPhone>? Phones = null, bool Updates = true, bool Background = false, string Version = "");
 
 /// <summary>A phone in the settings.</summary>
 public sealed record LinkedPhone(string Id, string Name, string Folder, string Detail);
@@ -49,6 +49,9 @@ sealed class Core
     }
 
     public void Answer(string text) => Send(new { text });
+
+    /// <summary>The folder for the phone that was just linked, which it is still asking about.</summary>
+    public void SetPlace(string place) => Send(new { place });
 
     public void SetUpdates(bool updates) => Send(new { updates });
 

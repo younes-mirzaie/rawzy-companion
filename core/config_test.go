@@ -68,6 +68,13 @@ func TestSeveralPhones(t *testing.T) {
 	if user := c.setFolder(who("new"), theirs); user != "" || loadConfig().phones()[2].Folder != theirs {
 		t.Fatal(user, c.phones())
 	}
+	c.confirm(who("c2"), "Work")
+	c.confirm(who("b"), "My: iPhone.")
+	c.remember(&phone{base: "http://192.168.1.31:8096", token: "c2", name: "renamed"})
+	c.remember(&phone{base: "http://192.168.1.30:8096", token: "b", name: "Renamed"})
+	if p := loadConfig().phones(); p[1].name() != "Work" || p[1].New || p[0].name() != "Renamed" || !p[2].New {
+		t.Fatal("names", p)
+	}
 	if folderName("../x") != "x" || folderName(" . ") != "Phone" {
 		t.Fatal(folderName("../x"))
 	}

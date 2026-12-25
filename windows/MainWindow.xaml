@@ -37,6 +37,12 @@
                             <TextBlock x:Name="Wrong" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"
                                        Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
                         </StackPanel>
+                        <StackPanel x:Name="Place" Spacing="4">
+                            <TextBlock Text="Photo folder" />
+                            <TextBlock x:Name="PlacePath" TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <Button Content="Change" Click="ChangePlace_Click" AutomationProperties.Name="Change the photo folder" />
+                        </StackPanel>
                         <Button x:Name="Go" MinWidth="112" Click="Go_Click" />
                     </StackPanel>
                 </Grid>

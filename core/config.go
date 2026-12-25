@@ -19,14 +19,19 @@ type linked struct {
 	Address string `json:"address"` // where it was last
 	Token   string `json:"token"`
 	Name    string `json:"name,omitempty"`   // what it calls itself; empty when it doesn't say
+	Called  string `json:"called,omitempty"` // the person's own name for it
 	Folder  string `json:"folder,omitempty"` // a whole path when it was chosen; otherwise inside the photo folder, or empty for that itself
+	New     bool   `json:"new,omitempty"`    // nothing is copied until the person has confirmed its name and folder
 }
 
 func (l linked) name() string {
-	if l.Name == "" {
-		return "Phone"
+	switch {
+	case l.Called != "":
+		return l.Called
+	case l.Name != "":
+		return l.Name
 	}
-	return l.Name
+	return "Phone"
 }
 
 // mark names a phone to the window without giving its token away.
@@ -107,7 +112,7 @@ func (c *config) remember(p *phone) {
 			return
 		}
 	}
-	l := linked{Address: address, Token: p.token, Name: p.name}
+	l := linked{Address: address, Token: p.token, Name: p.name, New: true}
 	if len(c.Phones) > 0 {
 		taken := func(folder string) bool {
 			return slices.ContainsFunc(c.Phones, func(o linked) bool { return sameFolder(c.folder(o), c.folder(linked{Folder: folder})) })
@@ -124,6 +129,21 @@ func (c *config) remember(p *phone) {
 
 func (c *config) forget(mark string) {
 	c.change(func() { c.Phones = slices.DeleteFunc(c.Phones, func(l linked) bool { return l.mark() == mark }) })
+}
+
+// confirm lets the photos of a new phone be copied. Under its own name, it follows a later change
+// of that on the phone.
+func (c *config) confirm(mark, name string) {
+	c.change(func() {
+		for i := range c.Phones {
+			if l := &c.Phones[i]; l.mark() == mark {
+				if name == l.Name {
+					name = ""
+				}
+				l.Called, l.New = name, false
+			}
+		}
+	})
 }
 
 func (c *config) phones() []linked {

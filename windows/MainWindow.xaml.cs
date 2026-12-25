@@ -94,8 +94,24 @@ public sealed partial class MainWindow : Window
         _changing = true;
         try
         {
-            var picked = await new FolderPicker(AppWindow.Id) { CommitButtonText = "Choose folder" }.PickSingleFolderAsync();
+            var picked = await PickFolderAsync();
             if (picked != null) await StartOverAsync(phone == null ? ["-folder", picked.Path] : ["-folder", picked.Path, "-phone", phone.Id]);
+        }
+        finally { _changing = false; }
+    }
+
+    async Task<PickFolderResult?> PickFolderAsync() =>
+        await new FolderPicker(AppWindow.Id) { CommitButtonText = "Choose folder" }.PickSingleFolderAsync();
+
+    /// <summary>For the phone that was just linked, which the core is still asking about.</summary>
+    async void ChangePlace_Click(object sender, RoutedEventArgs e)
+    {
+        if (_changing) return;
+        _changing = true;
+        try
+        {
+            var picked = await PickFolderAsync();
+            if (picked != null && _view.Place != "") _core?.SetPlace(picked.Path);
         }
         finally { _changing = false; }
     }
@@ -134,6 +150,8 @@ public sealed partial class MainWindow : Window
         Answer.InputScope = new InputScope { Names = { new InputScopeName(v.Digits ? InputScopeNameValue.Number : InputScopeNameValue.Url) } };
         Code.Visibility = Seen(v.Qr != null);
         if (v.Qr != null) ShowCode(v.Qr);
+        Place.Visibility = Seen(v.Place != "");
+        PlacePath.Text = v.Place;
         Go.Content = v.Button;
         Go.Visibility = Seen(v.Button != "");
         Go.Style = (Style)Application.Current.Resources[v.Ask != "" || v.Pick ? "AccentButtonStyle" : "DefaultButtonStyle"];
@@ -151,8 +169,8 @@ public sealed partial class MainWindow : Window
             if (_hidden && !v.Background) Quit();   // started at sign-in although it was turned off
         }
         VersionText.Text = v.Version == "" ? "" : "Version " + v.Version;
-        if (newQuestion) Answer.Text = "";
-        if (v.Digits) { Answer.Focus(FocusState.Programmatic); Answer.SelectAll(); }
+        if (newQuestion) Answer.Text = v.Answer;
+        if (v.Digits || newQuestion && v.Place != "") { Answer.Focus(FocusState.Programmatic); Answer.SelectAll(); }
         else if (v.Button != "") Go.Focus(FocusState.Programmatic);
     }
 

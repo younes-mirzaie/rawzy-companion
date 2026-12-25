@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -58,5 +59,36 @@ func TestBackgroundGoesOnAfterPauses(t *testing.T) {
 	}
 	if seen[0] != "Waiting for the phone" || seen[len(seen)-1] != "Up to date" {
 		t.Fatal(seen)
+	}
+}
+
+// A new phone's folder can be changed before anything is copied, but not to that of another phone.
+func TestConfirmsNewPhone(t *testing.T) {
+	home := t.TempDir()
+	for _, v := range []string{"XDG_CONFIG_HOME", "AppData", "HOME"} {
+		t.Setenv(v, home)
+	}
+	base, own := t.TempDir(), t.TempDir()
+	c := &config{Phones: []linked{{Address: "192.168.1.20:8096", Token: "a", Name: "Lumia"}}, base: base}
+	c.remember(&phone{base: "http://192.168.1.30:8096", token: "b", name: "iPhone"})
+	views := make(chan view, 1)
+	s := &screen{cfg: c, show: func(v view) { views <- v }, answers: make(chan string), places: make(chan string, 1)}
+	done := make(chan bool)
+	go func() { s.confirm(who("b")); close(done) }()
+	if v := <-views; v.Answer != "iPhone" || v.Place != filepath.Join(base, "iPhone") || v.Button == "" {
+		t.Fatal(v)
+	}
+	s.places <- base
+	if v := <-views; !strings.HasPrefix(v.Error, "Lumia already") || v.Place != filepath.Join(base, "iPhone") {
+		t.Fatal(v)
+	}
+	s.places <- own
+	if v := <-views; v.Error != "" || v.Place != own {
+		t.Fatal(v)
+	}
+	s.answers <- " Trip "
+	<-done
+	if l := loadConfig().phones()[1]; l.New || l.name() != "Trip" || l.Folder != own {
+		t.Fatal(l)
 	}
 }

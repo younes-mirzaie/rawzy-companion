@@ -12,10 +12,12 @@ struct Page: Decodable {
     var progress = -1.0
     var ask = ""
     var hint = ""
+    var answer = ""
     var error = ""
     var qr: Data?
     var digits = false
     var pick = false
+    var place = ""
     var button = ""
     var restart = false
     var folder = ""
@@ -116,14 +118,24 @@ final class Core: ObservableObject {
 
     /// Lets the person choose the folder, for one phone or for all to come, and starts over with it.
     func chooseFolder(for phone: LinkedPhone? = nil) {
+        guard let folder = pickFolder(phone.map { "Choose the folder for \($0.name)." } ?? "Choose the folder for your raw photos.") else { return }
+        startOver(["-folder", folder.path] + (phone.map { ["-phone", $0.id] } ?? []))
+    }
+
+    /// The same for the phone that was just linked, which the core is still asking about.
+    func choosePlace() {
+        guard let folder = pickFolder("Choose the folder for this phone."), !page.place.isEmpty else { return }
+        send(["place": folder.path])
+    }
+
+    private func pickFolder(_ message: String) -> URL? {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.prompt = "Choose"
-        panel.message = phone.map { "Choose the folder for \($0.name)." } ?? "Choose the folder for your raw photos."
-        guard panel.runModal() == .OK, let folder = panel.url else { return }
-        startOver(["-folder", folder.path] + (phone.map { ["-phone", $0.id] } ?? []))
+        panel.message = message
+        return panel.runModal() == .OK ? panel.url : nil
     }
 
     func unlink(_ phone: LinkedPhone) { startOver(["-unlink", phone.id]) }

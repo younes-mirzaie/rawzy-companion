@@ -110,6 +110,14 @@ struct Content: View {
                             }
                         }
                     }
+                    if !page.place.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Photo folder")
+                            Text(page.place).font(.callout).foregroundStyle(.secondary)
+                                .lineLimit(2).truncationMode(.middle).help(page.place)
+                            Button("Change…") { core.choosePlace() }.accessibilityLabel("Change the photo folder")
+                        }
+                    }
                     if !page.button.isEmpty {
                         Button(page.button) {
                             if page.pick { core.chooseFolder() } else { core.reply(page.ask.isEmpty ? "" : answer) }
@@ -132,8 +140,8 @@ struct Content: View {
         .padding(20)
         .frame(width: 460, height: 380, alignment: .topLeading)
         .onChange(of: page.ask) { _ in
-            answer = ""
-            typing = page.digits
+            answer = core.page.answer
+            typing = core.page.digits || !core.page.place.isEmpty
         }
     }
 }

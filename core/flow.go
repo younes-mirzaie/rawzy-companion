@@ -271,10 +271,49 @@ func (s *screen) connect() []*phone {
 	}
 }
 
-// keep remembers the phone. When it can't, the phone has to be linked again next time.
+// keep remembers the phone and, when it is new, asks for its name and folder. When it can't be
+// kept, the phone has to be linked again next time.
 func (s *screen) keep(p *phone) *phone {
+	if p.name == "" { // after typing its code, it hasn't said yet
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if known, err := hello(ctx, p.base, p.token); err == nil && known.known {
+			p = known
+		}
+		cancel()
+	}
 	s.cfg.remember(p)
+	for _, l := range s.cfg.phones() {
+		if l.Token == p.token && l.New {
+			s.confirm(l.mark())
+		}
+	}
 	return p
+}
+
+// confirm lets the person name a new phone and see or change where its photos go, before any is
+// copied there.
+func (s *screen) confirm(mark string) {
+	v := view{Title: "Your phone is linked", Detail: "Name it and check where its photos go.",
+		Ask: "Name", Hint: "Phone", Button: "Start syncing"}
+	for {
+		phones := s.cfg.phones()
+		i := slices.IndexFunc(phones, func(l linked) bool { return l.mark() == mark })
+		if i < 0 {
+			return
+		}
+		v.Answer, v.Place = phones[i].Name, s.cfg.folder(phones[i])
+		s.put(v)
+		select {
+		case folder := <-s.places:
+			v.Error = ""
+			if user := s.cfg.setFolder(mark, folder); user != "" {
+				v.Error = user + " already uses that folder. Choose another."
+			}
+		case name := <-s.answers:
+			s.cfg.confirm(mark, strings.TrimSpace(name))
+			return
+		}
+	}
 }
 
 // linkAnother links one more phone, unless the person cancels. It returns true, to sync now.

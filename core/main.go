@@ -27,11 +27,13 @@ type view struct {
 	Progress   float64    `json:"progress"`   // 0 to 1 while copying, otherwise -1
 	Ask        string     `json:"ask"`        // label of a text box to show, or empty
 	Hint       string     `json:"hint"`       // example of what to type
+	Answer     string     `json:"answer"`     // what the text box has at first
 	Error      string     `json:"error"`      // what was wrong with the last answer
 	QR         []byte     `json:"qr"`         // PNG of a QR code to show
 	Digits     bool       `json:"digits"`     // the text box takes the six digit code
 	Button     string     `json:"button"`     // or empty
 	Pick       bool       `json:"pick"`       // the button lets the person choose the folder
+	Place      string     `json:"place"`      // a new phone's folder, to confirm or change
 	Restart    bool       `json:"restart"`    // updated: start the program again and close this one
 	Folder     string     `json:"folder"`     // empty when there are several
 	Phones     []phoneRow `json:"phones"`     // the linked ones
@@ -48,6 +50,7 @@ type screen struct {
 	notice           string // something to say once the photos are copied
 	show             func(view)
 	answers          chan string
+	places           chan string   // a folder chosen for a new phone
 	changed          chan struct{} // holds one when a setting changed that a wait should end for
 
 	direct bool // looking for direct links or using one
@@ -71,7 +74,9 @@ func (s *screen) put(v view) {
 	case 0:
 		v.Folder = s.cfg.base
 	case 1:
-		v.Folder = v.Phones[0].Folder
+		if v.Place == "" { // otherwise it shows already
+			v.Folder = v.Phones[0].Folder
+		}
 	}
 	for i := range v.Phones {
 		if s.refusal != "" && v.Phones[i].ID == s.refused {
@@ -131,12 +136,13 @@ func main() {
 	if *unlink != "" {
 		cfg.forget(*unlink)
 	}
-	s := &screen{cfg: cfg, refused: *phone, refusal: refusal, show: func(v view) { out.Encode(v) }, answers: make(chan string), changed: make(chan struct{}, 1), links: directLinks{came: make(chan struct{}, 1)}, checked: time.Now(), due: map[string]time.Time{}}
+	s := &screen{cfg: cfg, refused: *phone, refusal: refusal, show: func(v view) { out.Encode(v) }, answers: make(chan string), places: make(chan string, 1), changed: make(chan struct{}, 1), links: directLinks{came: make(chan struct{}, 1)}, checked: time.Now(), due: map[string]time.Time{}}
 	go func() {
 		in := bufio.NewScanner(os.Stdin)
 		for in.Scan() {
 			var m struct {
 				Text                string
+				Place               string // the folder chosen for a new phone
 				Direct              string // the address of a direct link
 				Updates, Background *bool  // a setting that was changed
 			}
@@ -145,6 +151,11 @@ func main() {
 			}
 			if m.Direct != "" {
 				s.links.add(m.Direct)
+			} else if m.Place != "" {
+				select {
+				case s.places <- m.Place:
+				default:
+				}
 			} else if m.Updates != nil {
 				cfg.change(func() { cfg.NoUpdates = !*m.Updates })
 			} else if m.Background != nil {
@@ -172,6 +183,11 @@ func main() {
 	if cfg.base == "" {
 		s.put(view{Title: "Choose a folder for your photos", Detail: "New raw photos from your phone are copied there.", Button: "Choose folder", Pick: true})
 		select {} // the window starts this again with the folder
+	}
+	for _, l := range cfg.phones() {
+		if l.New { // it was closed before that was answered
+			s.confirm(l.mark())
+		}
 	}
 	for asked := *link && s.linkAnother(); ; {
 		if cfg.watching() && !asked {
