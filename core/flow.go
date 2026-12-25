@@ -26,10 +26,6 @@ var lookAgain, syncAgain, goOn = 30 * time.Second, 5 * time.Minute, 5 * time.Sec
 
 // run syncs because the person asked, and shows what is wrong. It returns whether they ask again.
 func (s *screen) run() (again bool) {
-	if !s.folderThere() {
-		_, again = s.wait(noFolder, lookAgain)
-		return again
-	}
 	there := s.connect()
 	if len(there) == 0 {
 		return false
@@ -40,10 +36,6 @@ func (s *screen) run() (again bool) {
 // watch syncs the phones that happen to be there, each in its own time, so that one that is away
 // doesn't hold up another. It returns whether the person asked for a sync.
 func (s *screen) watch() (asked bool) {
-	if !s.folderThere() {
-		_, asked = s.wait(noFolder, lookAgain)
-		return asked
-	}
 	var now []linked
 	for _, l := range s.cfg.phones() {
 		if !time.Now().Before(s.due[l.Token]) {
@@ -104,14 +96,6 @@ func (s *screen) nearby(phones []linked) []*phone {
 		}
 	}
 	return there
-}
-
-var noFolder = view{Title: "The photo folder isn't there", Detail: "Connect the drive it is on, or choose another folder.", Button: "Try again"}
-
-// folderThere: a folder on a drive that isn't there must not be made anew somewhere else.
-func (s *screen) folderThere() bool {
-	i, err := os.Stat(s.folder)
-	return err == nil && i.IsDir()
 }
 
 // sync copies what is new on these phones and waits. When the person asked for it, it also says
@@ -194,9 +178,13 @@ func (s *screen) copyFrom(p *phone, l linked, several bool) (total, copied int, 
 	if err != nil {
 		return 0, 0, err
 	}
-	folder := filepath.Join(s.folder, l.Folder)
-	if err := os.MkdirAll(folder, 0o755); err != nil {
-		return 0, 0, errors.New("couldn't make the folder " + l.Folder + ". Check that Rawzy may save in the photo folder")
+	folder := s.cfg.folder(l)
+	if !filepath.IsAbs(l.Folder) && l.Folder != "" {
+		os.Mkdir(folder, 0o755) // the app's own idea, so it makes it
+	}
+	// a folder on a drive that isn't there must not be made anew somewhere else
+	if i, err := os.Stat(folder); err != nil || !i.IsDir() {
+		return 0, 0, errors.New("the photo folder isn't there. Connect the drive it is on, or choose another folder in Settings")
 	}
 	copied, err = syncTo(folder, p, photos, func(at progress) {
 		if at.checking {

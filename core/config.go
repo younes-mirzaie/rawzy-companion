@@ -19,7 +19,7 @@ type linked struct {
 	Address string `json:"address"` // where it was last
 	Token   string `json:"token"`
 	Name    string `json:"name,omitempty"`   // what it calls itself; empty when it doesn't say
-	Folder  string `json:"folder,omitempty"` // inside the photo folder; empty for the photo folder itself
+	Folder  string `json:"folder,omitempty"` // a whole path when it was chosen; otherwise inside the photo folder, or empty for that itself
 }
 
 func (l linked) name() string {
@@ -36,6 +36,7 @@ func (l linked) mark() string { return who(l.Token) }
 // open the phones' photos to whoever has them.
 type config struct {
 	mu         sync.Mutex // the settings can change while a sync runs
+	base       string     // the photo folder in use; empty until it is chosen
 	Phones     []linked   `json:"phones,omitempty"`
 	Folder     string     `json:"folder,omitempty"`     // where the photos go; empty for the folder the app is in
 	NoUpdates  bool       `json:"noUpdates,omitempty"`  // the person turned automatic updates off
@@ -50,13 +51,48 @@ func (c *config) change(f func()) error {
 	return c.save()
 }
 
+// folder is where the photos of a phone go.
+func (c *config) folder(l linked) string {
+	if filepath.IsAbs(l.Folder) {
+		return l.Folder
+	}
+	return filepath.Join(c.base, l.Folder)
+}
+
+// setFolder changes where the photos of a phone go. It returns the phone that already uses that
+// folder, if there is one: two phones can give different photos the same name.
+func (c *config) setFolder(mark, folder string) (user string) {
+	c.change(func() {
+		for _, l := range c.Phones {
+			if l.mark() != mark && sameFolder(c.folder(l), folder) {
+				user = l.name()
+				return
+			}
+		}
+		for i := range c.Phones {
+			if c.Phones[i].mark() == mark {
+				c.Phones[i].Folder = folder
+			}
+		}
+	})
+	return user
+}
+
+func sameFolder(a, b string) bool {
+	if strings.EqualFold(filepath.Clean(a), filepath.Clean(b)) {
+		return true
+	}
+	x, err := os.Stat(a)
+	y, err2 := os.Stat(b)
+	return err == nil && err2 == nil && os.SameFile(x, y)
+}
+
 // remember adds a phone, or updates the one with the same token. The first gets the photo folder
-// itself and the others a folder in it, because two phones can give different photos the same name.
+// itself and the others a folder of their own in it.
 func (c *config) remember(p *phone) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	address := strings.TrimPrefix(p.base, "http://")
-	taken := map[string]bool{}
 	for i := range c.Phones {
 		l := &c.Phones[i]
 		// the same phone linked once more has a new token
@@ -70,13 +106,15 @@ func (c *config) remember(p *phone) {
 			}
 			return
 		}
-		taken[strings.ToLower(l.Folder)] = true
 	}
 	l := linked{Address: address, Token: p.token, Name: p.name}
-	if taken[""] {
+	if len(c.Phones) > 0 {
+		taken := func(folder string) bool {
+			return slices.ContainsFunc(c.Phones, func(o linked) bool { return sameFolder(c.folder(o), c.folder(linked{Folder: folder})) })
+		}
 		name := folderName(l.name())
 		l.Folder = name
-		for n := 2; taken[strings.ToLower(l.Folder)]; n++ {
+		for n := 2; taken(l.Folder); n++ {
 			l.Folder = fmt.Sprintf("%s %d", name, n)
 		}
 	}
@@ -112,6 +150,7 @@ func folderName(s string) string {
 type phoneRow struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
+	Folder string `json:"folder"`
 	Detail string `json:"detail"`
 }
 
@@ -126,11 +165,7 @@ func (c *config) shown() (phones []phoneRow, updates, background bool) {
 		if u, err := url.Parse("http://" + l.Address); err == nil && u.Hostname() != "" {
 			at = u.Hostname()
 		}
-		r := phoneRow{l.mark(), l.name(), "Last found at " + at}
-		if l.Folder != "" {
-			r.Detail += ". Photos go to the folder " + l.Folder + "."
-		}
-		phones = append(phones, r)
+		phones = append(phones, phoneRow{l.mark(), l.name(), c.folder(l), "Last found at " + at})
 	}
 	return phones, !c.NoUpdates, c.Background
 }

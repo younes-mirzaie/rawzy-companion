@@ -23,17 +23,17 @@ var version = "0.0.0"
 type view struct {
 	Title      string     `json:"title"`
 	Detail     string     `json:"detail"`
-	Busy       bool       `json:"busy"`     // working, with no known end
-	Progress   float64    `json:"progress"` // 0 to 1 while copying, otherwise -1
-	Ask        string     `json:"ask"`      // label of a text box to show, or empty
-	Hint       string     `json:"hint"`     // example of what to type
-	Error      string     `json:"error"`    // what was wrong with the last answer
-	QR         []byte     `json:"qr"`       // PNG of a QR code to show
-	Digits     bool       `json:"digits"`   // the text box takes the six digit code
-	Button     string     `json:"button"`   // or empty
-	Pick       bool       `json:"pick"`     // the button lets the person choose the folder
-	Restart    bool       `json:"restart"`  // updated: start the program again and close this one
-	Folder     string     `json:"folder"`
+	Busy       bool       `json:"busy"`       // working, with no known end
+	Progress   float64    `json:"progress"`   // 0 to 1 while copying, otherwise -1
+	Ask        string     `json:"ask"`        // label of a text box to show, or empty
+	Hint       string     `json:"hint"`       // example of what to type
+	Error      string     `json:"error"`      // what was wrong with the last answer
+	QR         []byte     `json:"qr"`         // PNG of a QR code to show
+	Digits     bool       `json:"digits"`     // the text box takes the six digit code
+	Button     string     `json:"button"`     // or empty
+	Pick       bool       `json:"pick"`       // the button lets the person choose the folder
+	Restart    bool       `json:"restart"`    // updated: start the program again and close this one
+	Folder     string     `json:"folder"`     // empty when there are several
 	Phones     []phoneRow `json:"phones"`     // the linked ones
 	Updates    bool       `json:"updates"`    // it updates itself
 	Background bool       `json:"background"` // it keeps running and syncs by itself
@@ -42,12 +42,12 @@ type view struct {
 
 // screen shows views and waits for the button.
 type screen struct {
-	cfg     *config
-	folder  string // empty until it is chosen
-	notice  string // something to say once the photos are copied
-	show    func(view)
-	answers chan string
-	changed chan struct{} // holds one when a setting changed that a wait should end for
+	cfg              *config
+	refused, refusal string // the phone whose folder could not be changed, and why
+	notice           string // something to say once the photos are copied
+	show             func(view)
+	answers          chan string
+	changed          chan struct{} // holds one when a setting changed that a wait should end for
 
 	// for syncing in the background
 	last      view                 // what is shown
@@ -61,8 +61,19 @@ type screen struct {
 }
 
 func (s *screen) put(v view) {
-	v.Folder, v.Version = s.folder, version
+	v.Version = version
 	v.Phones, v.Updates, v.Background = s.cfg.shown()
+	switch len(v.Phones) {
+	case 0:
+		v.Folder = s.cfg.base
+	case 1:
+		v.Folder = v.Phones[0].Folder
+	}
+	for i := range v.Phones {
+		if s.refusal != "" && v.Phones[i].ID == s.refused {
+			v.Phones[i].Detail = s.refusal
+		}
+	}
 	if !v.Busy && v.Progress == 0 {
 		v.Progress = -1
 	}
@@ -93,6 +104,7 @@ func (s *screen) wait(v view, d time.Duration) (answer string, pressed bool) {
 func main() {
 	app := flag.String("app", "", "the program or .app bundle this belongs to")
 	chosen := flag.String("folder", "", "the folder the person chose for the photos, kept from now on")
+	phone := flag.String("phone", "", "the id of the phone that -folder is for")
 	unlink := flag.String("unlink", "", "forget the linked phone with this id")
 	link := flag.Bool("link", false, "link another phone first")
 	updated := flag.Bool("updated", false, "started right after an update")
@@ -102,13 +114,20 @@ func main() {
 	}
 	out := json.NewEncoder(os.Stdout)
 	cfg := loadConfig()
-	if *chosen != "" {
+	cfg.base = photoFolder(*app, cfg)
+	refusal := ""
+	if *chosen != "" && *phone != "" {
+		if user := cfg.setFolder(*phone, *chosen); user != "" {
+			refusal = "The folder wasn't changed: " + user + " already uses that one. Choose another."
+		}
+	} else if *chosen != "" {
 		cfg.change(func() { cfg.Folder = *chosen }) // when it can't be kept, it asks again next time
+		cfg.base = *chosen
 	}
 	if *unlink != "" {
 		cfg.forget(*unlink)
 	}
-	s := &screen{cfg: cfg, folder: photoFolder(*app, cfg), show: func(v view) { out.Encode(v) }, answers: make(chan string), changed: make(chan struct{}, 1), checked: time.Now(), due: map[string]time.Time{}}
+	s := &screen{cfg: cfg, refused: *phone, refusal: refusal, show: func(v view) { out.Encode(v) }, answers: make(chan string), changed: make(chan struct{}, 1), checked: time.Now(), due: map[string]time.Time{}}
 	go func() {
 		in := bufio.NewScanner(os.Stdin)
 		for in.Scan() {
@@ -142,7 +161,7 @@ func main() {
 	if !*updated {
 		s.update(*app)
 	}
-	if s.folder == "" {
+	if cfg.base == "" {
 		s.put(view{Title: "Choose a folder for your photos", Detail: "New raw photos from your phone are copied there.", Button: "Choose folder", Pick: true})
 		select {} // the window starts this again with the folder
 	}

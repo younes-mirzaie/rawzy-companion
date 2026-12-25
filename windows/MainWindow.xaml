@@ -69,7 +69,7 @@
                     </Style>
                 </StackPanel.Resources>
                 <TextBlock Text="Settings" Style="{ThemeResource SubtitleTextBlockStyle}" Margin="0,0,0,12" AutomationProperties.HeadingLevel="Level1" />
-                <Grid Style="{StaticResource Card}" ColumnDefinitions="*,Auto">
+                <Grid x:Name="FolderCard" Style="{StaticResource Card}" ColumnDefinitions="*,Auto">
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="Photo folder" />
                         <TextBlock x:Name="FolderPath" Style="{StaticResource Note}" TextWrapping="Wrap" />

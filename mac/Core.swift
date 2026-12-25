@@ -27,7 +27,7 @@ struct Page: Decodable {
 
 /// A phone in the settings.
 struct LinkedPhone: Decodable, Identifiable {
-    let id, name, detail: String
+    let id, name, folder, detail: String
 }
 
 /// Runs the core and passes pages and answers between it and the window.
@@ -110,16 +110,16 @@ final class Core: ObservableObject {
         try? answers.fileHandleForWriting.write(contentsOf: line + Data("\n".utf8))
     }
 
-    /// Lets the person choose the folder and starts over with it.
-    func chooseFolder() {
+    /// Lets the person choose the folder, for one phone or for all to come, and starts over with it.
+    func chooseFolder(for phone: LinkedPhone? = nil) {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.prompt = "Choose"
-        panel.message = "Choose the folder for your raw photos."
+        panel.message = phone.map { "Choose the folder for raw photos from \($0.name)." } ?? "Choose the folder for your raw photos."
         guard panel.runModal() == .OK, let folder = panel.url else { return }
-        startOver(["-folder", folder.path])
+        startOver(["-folder", folder.path] + (phone.map { ["-phone", $0.id] } ?? []))
     }
 
     func unlink(_ phone: LinkedPhone) { startOver(["-unlink", phone.id]) }

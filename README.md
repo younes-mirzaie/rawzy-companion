@@ -15,9 +15,11 @@ You can also install it: put it in Applications on a Mac, or anywhere on Windows
 photo folder in the app. The folder is the same for every copy of the app on that computer.
 
 You can link several phones, with Link another phone in Settings. The first one's photos go into the photo folder, and
-each other phone gets a folder in it with its name. A phone that is away doesn't hold up the others.
+each other phone gets a folder in it with its name. You can choose another folder for each phone in Settings; photos
+that were already copied stay where they are. Two phones can't share a folder, because they can give different photos
+the same name. A phone that is away doesn't hold up the others.
 
-Settings (the gear) has the photo folder, the linked phones, automatic updates and background sync. Unlink there makes
+Settings (the gear) has the linked phones and their folders, automatic updates and background sync. Unlink there makes
 the computer forget the phone. To remove the computer from the phone's list too, open Web access on
 the phone and tap Unlink next to its name.
 

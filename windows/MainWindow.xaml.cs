@@ -87,15 +87,15 @@ public sealed partial class MainWindow : Window
         catch (System.ComponentModel.Win32Exception) { Show(null); }
     }
 
-    /// <summary>Lets the person choose the folder and starts over with it.</summary>
-    async Task ChooseFolderAsync()
+    /// <summary>Lets the person choose the folder, for one phone or for all to come, and starts over with it.</summary>
+    async Task ChooseFolderAsync(LinkedPhone? phone = null)
     {
         if (_changing || _view.Restart) return;
         _changing = true;
         try
         {
             var picked = await new FolderPicker(AppWindow.Id) { CommitButtonText = "Choose folder" }.PickSingleFolderAsync();
-            if (picked != null) await StartOverAsync("-folder", picked.Path);
+            if (picked != null) await StartOverAsync(phone == null ? ["-folder", picked.Path] : ["-folder", picked.Path, "-phone", phone.Id]);
         }
         finally { _changing = false; }
     }
@@ -187,7 +187,7 @@ public sealed partial class MainWindow : Window
     /// so that a sync in the meantime doesn't close the question about unlinking.</summary>
     void ShowPhones(IReadOnlyList<LinkedPhone> phones)
     {
-        NoPhone.Visibility = Seen(phones.Count == 0);
+        NoPhone.Visibility = FolderCard.Visibility = Seen(phones.Count == 0);   // each phone has its own folder
         LinkAnother.Visibility = Seen(phones.Count > 0);
         if (phones.SequenceEqual(_phones)) return;
         _phones = phones;
@@ -196,7 +196,12 @@ public sealed partial class MainWindow : Window
         {
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             text.Children.Add(new TextBlock { Text = p.Name, TextTrimming = TextTrimming.CharacterEllipsis });
-            text.Children.Add(new TextBlock { Text = p.Detail, TextWrapping = TextWrapping.Wrap, Style = (Style)SettingsList.Resources["Note"] });
+            foreach (string note in new[] { p.Folder, p.Detail })
+                text.Children.Add(new TextBlock { Text = note, TextWrapping = TextWrapping.Wrap, Style = (Style)SettingsList.Resources["Note"] });
+
+            var folder = new Button { Content = "Change folder" };
+            AutomationProperties.SetName(folder, "Change the folder for " + p.Name);
+            folder.Click += async (_, _) => await ChooseFolderAsync(p);
 
             var question = new Flyout();
             var yes = new Button { Content = "Unlink phone" };
@@ -212,13 +217,14 @@ public sealed partial class MainWindow : Window
             };
             var unlink = new Button { Content = "Unlink", Flyout = question };
             AutomationProperties.SetName(unlink, "Unlink " + p.Name);
-            Grid.SetColumn(unlink, 1);
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { folder, unlink } };
+            Grid.SetColumn(buttons, 1);
 
             var card = new Grid { Style = (Style)SettingsList.Resources["Card"] };
             card.ColumnDefinitions.Add(new ColumnDefinition());
             card.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             card.Children.Add(text);
-            card.Children.Add(unlink);
+            card.Children.Add(buttons);
             Phones.Children.Add(card);
         }
     }

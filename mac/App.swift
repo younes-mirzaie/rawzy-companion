@@ -162,14 +162,15 @@ struct Options: View {
         let page = core.page
         Form {
             Section {
-                row("Photo folder", page.folder.isEmpty ? "Not chosen yet" : page.folder) {
-                    Button("Change…") { core.chooseFolder() }.accessibilityLabel("Change the photo folder")
-                }
-                if page.phones.isEmpty {
+                if page.phones.isEmpty {  // each phone has its own folder
+                    row("Photo folder", page.folder.isEmpty ? "Not chosen yet" : page.folder) {
+                        Button("Change…") { core.chooseFolder() }.accessibilityLabel("Change the photo folder")
+                    }
                     row("Linked phone", "None") {}
                 }
                 ForEach(page.phones) { phone in
-                    row(phone.name, phone.detail) {
+                    row(phone.name, phone.folder + "\n" + phone.detail) {
+                        Button("Change Folder…") { core.chooseFolder(for: phone) }.accessibilityLabel("Change the folder for \(phone.name)")
                         Button("Unlink…") { unlinking = phone }.accessibilityLabel("Unlink \(phone.name)")
                     }
                 }

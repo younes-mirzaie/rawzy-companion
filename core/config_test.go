@@ -55,8 +55,18 @@ func TestSeveralPhones(t *testing.T) {
 	}
 	c.forget(who("old"))
 	c.remember(&phone{base: "http://192.168.1.21:8096", token: "new", name: "../x"})
-	if p := loadConfig().phones(); len(p) != 3 || p[2].Folder != "" {
-		t.Fatal("the photo folder itself was free again", p)
+	if p := loadConfig().phones(); len(p) != 3 || p[2].Folder != "x" {
+		t.Fatal(p)
+	}
+	mine, theirs := t.TempDir(), t.TempDir()
+	if user := c.setFolder(who("b"), mine); user != "" || c.folder(c.phones()[0]) != mine {
+		t.Fatal("the chosen folder", user, c.phones())
+	}
+	if user := c.setFolder(who("new"), mine); user != "My: iPhone." || c.phones()[2].Folder != "x" {
+		t.Fatal("two phones in one folder", user, c.phones())
+	}
+	if user := c.setFolder(who("new"), theirs); user != "" || loadConfig().phones()[2].Folder != theirs {
+		t.Fatal(user, c.phones())
 	}
 	if folderName("../x") != "x" || folderName(" . ") != "Phone" {
 		t.Fatal(folderName("../x"))
