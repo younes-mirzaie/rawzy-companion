@@ -32,6 +32,8 @@ If Rawzy on the phone (0.6 or later) is set to clear copied photos, the app prov
 ones it made earlier. The phone deletes its own photo after the time you chose there. Copies you edited or
 deleted here don't count, so those photos stay on the phone.
 
+On a Mac, large copies from an iPhone nearby go over a direct Wi-Fi link when there is one, like AirDrop.
+
 A copy that was cut off goes on where it stopped if the phone supports that and Rawzy stayed open on the computer.
 
 It adds the photos whose names aren't in the folder yet. It never replaces or deletes a file, so
