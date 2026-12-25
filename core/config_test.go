@@ -18,10 +18,12 @@ func TestSettingsAreKept(t *testing.T) {
 	if phones, updates, _ := c.shown(); len(phones) != 0 || !updates {
 		t.Fatalf("new settings show %v, %v", phones, updates)
 	}
-	if err := c.change(func() { c.Phones, c.NoUpdates = []linked{{Address: "192.168.1.20:8096", Token: "secret"}}, true }); err != nil {
+	if err := c.change(func() {
+		c.Phones, c.NoUpdates = []linked{{Address: "192.168.1.20:8096", Token: "secret", Name: "Lumia"}}, true
+	}); err != nil {
 		t.Fatal(err)
 	}
-	if phones, updates, _ := loadConfig().shown(); len(phones) != 1 || phones[0].Detail != "Last found at 192.168.1.20" || updates {
+	if phones, updates, _ := loadConfig().shown(); len(phones) != 1 || phones[0].Name != "Lumia" || updates {
 		t.Fatalf("kept settings show %v, %v", phones, updates)
 	}
 	c.forget(who("secret"))

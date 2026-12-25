@@ -73,6 +73,9 @@
                     <Style x:Key="Note" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
                         <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
                     </Style>
+                    <Style x:Key="Problem" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                        <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+                    </Style>
                 </StackPanel.Resources>
                 <TextBlock Text="Settings" Style="{ThemeResource SubtitleTextBlockStyle}" Margin="0,0,0,12" AutomationProperties.HeadingLevel="Level1" />
                 <Grid x:Name="FolderCard" Style="{StaticResource Card}" ColumnDefinitions="*,Auto">
@@ -91,17 +94,11 @@
                 <StackPanel x:Name="Phones" Spacing="4" />
                 <Button x:Name="LinkAnother" Content="Link another phone" Margin="0,4,0,8" Click="LinkAnother_Click" />
                 <Grid Style="{StaticResource Card}" ColumnDefinitions="*,Auto">
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="Update automatically" />
-                        <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="Gets new versions from GitHub when the app opens." />
-                    </StackPanel>
+                    <TextBlock Text="Update automatically" VerticalAlignment="Center" />
                     <ToggleSwitch x:Name="AutoUpdate" Grid.Column="1" MinWidth="0" Toggled="AutoUpdate_Toggled" AutomationProperties.Name="Update automatically" />
                 </Grid>
                 <Grid Style="{StaticResource Card}" ColumnDefinitions="*,Auto">
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="Sync in the background" />
-                        <TextBlock Style="{StaticResource Note}" TextWrapping="Wrap" Text="Starts when you sign in and stays in the notification area. Turn it on in Rawzy on the phone too." />
-                    </StackPanel>
+                    <TextBlock Text="Sync in the background" VerticalAlignment="Center" />
                     <ToggleSwitch x:Name="InBackground" Grid.Column="1" MinWidth="0" Toggled="InBackground_Toggled" AutomationProperties.Name="Sync in the background" />
                 </Grid>
                 <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="8" Margin="0,8,0,0">

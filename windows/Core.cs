@@ -12,7 +12,7 @@ public sealed record View(string Title, string Detail = "", bool Busy = false, d
     string Ask = "", string Hint = "", string Answer = "", string Error = "", byte[]? Qr = null, bool Digits = false, string Button = "", bool Pick = false, string Place = "", bool Restart = false, string Folder = "", IReadOnlyList<LinkedPhone>? Phones = null, bool Updates = true, bool Background = false, string Version = "");
 
 /// <summary>A phone in the settings.</summary>
-public sealed record LinkedPhone(string Id, string Name, string Folder, string Detail);
+public sealed record LinkedPhone(string Id, string Name, string Folder, string Error);
 
 /// <summary>Runs the core and passes views and answers between it and the window.</summary>
 sealed class Core

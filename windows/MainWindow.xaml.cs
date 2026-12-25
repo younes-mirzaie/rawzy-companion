@@ -214,8 +214,8 @@ public sealed partial class MainWindow : Window
         {
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             text.Children.Add(new TextBlock { Text = p.Name, TextTrimming = TextTrimming.CharacterEllipsis });
-            foreach (string note in new[] { p.Folder, p.Detail })
-                text.Children.Add(new TextBlock { Text = note, TextWrapping = TextWrapping.Wrap, Style = (Style)SettingsList.Resources["Note"] });
+            text.Children.Add(new TextBlock { Text = p.Folder, TextWrapping = TextWrapping.Wrap, Style = (Style)SettingsList.Resources["Note"] });
+            if (p.Error != "") text.Children.Add(new TextBlock { Text = p.Error, TextWrapping = TextWrapping.Wrap, Style = (Style)SettingsList.Resources["Problem"] });
 
             var folder = new Button { Content = "Change folder" };
             AutomationProperties.SetName(folder, "Change the folder for " + p.Name);

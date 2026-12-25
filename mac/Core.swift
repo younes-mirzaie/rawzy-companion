@@ -30,7 +30,7 @@ struct Page: Decodable {
 
 /// A phone in the settings.
 struct LinkedPhone: Decodable, Identifiable {
-    let id, name, folder, detail: String
+    let id, name, folder, error: String
 }
 
 /// Runs the core and passes pages and answers between it and the window.

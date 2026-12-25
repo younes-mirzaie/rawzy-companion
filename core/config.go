@@ -6,7 +6,6 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -172,7 +171,7 @@ type phoneRow struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	Folder string `json:"folder"`
-	Detail string `json:"detail"`
+	Error  string `json:"error"` // why its folder could not be changed
 }
 
 // shown is what the settings show: the linked phones, whether the app updates itself, and whether it
@@ -182,11 +181,7 @@ func (c *config) shown() (phones []phoneRow, updates, background bool) {
 	defer c.mu.Unlock()
 	phones = []phoneRow{}
 	for _, l := range c.Phones {
-		at := l.Address
-		if u, err := url.Parse("http://" + l.Address); err == nil && u.Hostname() != "" {
-			at = u.Hostname()
-		}
-		phones = append(phones, phoneRow{l.mark(), l.name(), c.folder(l), "Last found at " + at})
+		phones = append(phones, phoneRow{ID: l.mark(), Name: l.name(), Folder: c.folder(l)})
 	}
 	return phones, !c.NoUpdates, c.Background
 }

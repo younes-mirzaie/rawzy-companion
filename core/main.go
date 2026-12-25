@@ -80,7 +80,7 @@ func (s *screen) put(v view) {
 	}
 	for i := range v.Phones {
 		if s.refusal != "" && v.Phones[i].ID == s.refused {
-			v.Phones[i].Detail = s.refusal
+			v.Phones[i].Error = s.refusal
 		}
 	}
 	if !v.Busy && v.Progress == 0 {

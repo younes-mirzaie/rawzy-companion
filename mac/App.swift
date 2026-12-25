@@ -177,7 +177,7 @@ struct Options: View {
                     row("Linked phone", "None") {}
                 }
                 ForEach(page.phones) { phone in
-                    row(phone.name, phone.folder + "\n" + phone.detail) {
+                    row(phone.name, phone.folder, error: phone.error) {
                         Button("Change Folder…") { core.chooseFolder(for: phone) }.accessibilityLabel("Change the folder for \(phone.name)")
                         Button("Unlink…") { unlinking = phone }.accessibilityLabel("Unlink \(phone.name)")
                     }
@@ -188,13 +188,9 @@ struct Options: View {
                         openWindow(id: "main")  // it shows the QR code
                     }
                 }
-                Toggle(isOn: Binding(get: { page.updates }, set: { core.setUpdates($0) })) {
-                    Text("Update automatically")
-                    Text("Gets new versions from GitHub when the app opens.")
-                }
+                Toggle("Update automatically", isOn: Binding(get: { page.updates }, set: { core.setUpdates($0) }))
                 Toggle(isOn: Binding(get: { page.background }, set: { core.setBackground($0) })) {
                     Text("Sync in the background")
-                    Text("Starts when you log in and stays in the menu bar. Turn it on in Rawzy on the phone too.")
                     if core.loginRefused {
                         Text("macOS didn't let Rawzy open at login. Add it in System Settings, General, Login Items.")
                     }
@@ -221,11 +217,12 @@ struct Options: View {
     }
 
     /// Like LabeledContent, which would have VoiceOver call the button by the row's name.
-    private func row(_ name: String, _ value: String, @ViewBuilder button: () -> some View) -> some View {
+    private func row(_ name: String, _ value: String, error: String = "", @ViewBuilder button: () -> some View) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(name)
                 Text(value).font(.subheadline).foregroundStyle(.secondary)
+                if !error.isEmpty { Text(error).font(.subheadline).foregroundStyle(.red) }
             }
             Spacer()
             button()
