@@ -5,7 +5,7 @@ to a folder on your computer over Wi-Fi. It never changes or deletes a file that
 
 ## Get it
 
-1. Download `Rawzy-Windows.zip` (Windows 10 or later) or `Rawzy-Mac.zip` (macOS 13 or later) from the
+1. Download `Rawzy-Windows.zip` (Windows 10 version 1809 or later) or `Rawzy-Mac.zip` (macOS 13 or later) from the
    [newest release](https://github.com/younes-mirzaie/rawzy-companion/releases/latest), unzip it and open the app.
    It isn't signed, so allow it the first time: **More info**, **Run anyway** on Windows, or **System Settings**,
    **Privacy & Security**, **Open Anyway** on a Mac.
