@@ -4,6 +4,7 @@
 using System.Runtime.InteropServices;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -20,6 +21,7 @@ public sealed partial class MainWindow : Window
     bool _changing, _quitting;
     bool _hidden;
     Tray? _tray;
+    IReadOnlyList<LinkedPhone> _phones = [];
     readonly string _icon = Path.Combine(AppContext.BaseDirectory, "icon.ico");
 
     public MainWindow(bool hidden)
@@ -79,7 +81,7 @@ public sealed partial class MainWindow : Window
 
     void Start(params string[] change)
     {
-        Show(new View("Starting", Busy: true, Folder: _view.Folder, Phone: _view.Phone, Updates: _view.Updates, Background: _view.Background, Version: _view.Version));
+        Show(new View("Starting", Busy: true, Folder: _view.Folder, Phones: _view.Phones, Updates: _view.Updates, Background: _view.Background, Version: _view.Version));
         int run = ++_run;   // an earlier core may still have something to say
         try { _core = new Core(change, v => DispatcherQueue.TryEnqueue(() => { if (run == _run) Show(v); })); }
         catch (System.ComponentModel.Win32Exception) { Show(null); }
@@ -109,7 +111,7 @@ public sealed partial class MainWindow : Window
     void Show(View? v)
     {
         if (_view.Restart) return;
-        v ??= new View("Rawzy stopped", "Close it and open it again.", Folder: _view.Folder, Phone: _view.Phone, Updates: _view.Updates, Background: _view.Background, Version: _view.Version);
+        v ??= new View("Rawzy stopped", "Close it and open it again.", Folder: _view.Folder, Phones: _view.Phones, Updates: _view.Updates, Background: _view.Background, Version: _view.Version);
         bool newQuestion = v.Ask != "" && v.Ask != _view.Ask;
         _view = v;
         if (v.Restart)
@@ -137,8 +139,7 @@ public sealed partial class MainWindow : Window
         Go.Style = (Style)Application.Current.Resources[v.Ask != "" || v.Pick ? "AccentButtonStyle" : "DefaultButtonStyle"];
         Folder.Text = v.Folder == "" ? "" : "Photos go to " + (Path.GetFileName(v.Folder) is { Length: > 0 } name ? name : v.Folder);
         FolderPath.Text = v.Folder == "" ? "Not chosen yet" : v.Folder;
-        Phone.Text = v.Phone == "" ? "None" : "Last found at " + v.Phone;
-        Unlink.Visibility = Seen(v.Phone != "");
+        ShowPhones(v.Phones ?? []);
         if (Settings.Visibility == Visibility.Collapsed)   // while they are open, the person's choice counts
         {
             AutoUpdate.IsOn = v.Updates;
@@ -182,12 +183,57 @@ public sealed partial class MainWindow : Window
         Bar.IsBackButtonVisible = yes;
     }
 
-    async void Unlink_Click(object sender, RoutedEventArgs e)
+    /// <summary>A card for each linked phone. They are made anew only when something about them changed,
+    /// so that a sync in the meantime doesn't close the question about unlinking.</summary>
+    void ShowPhones(IReadOnlyList<LinkedPhone> phones)
     {
-        UnlinkFlyout.Hide();
+        NoPhone.Visibility = Seen(phones.Count == 0);
+        LinkAnother.Visibility = Seen(phones.Count > 0);
+        if (phones.SequenceEqual(_phones)) return;
+        _phones = phones;
+        Phones.Children.Clear();
+        foreach (var p in phones)
+        {
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(new TextBlock { Text = p.Name, TextTrimming = TextTrimming.CharacterEllipsis });
+            text.Children.Add(new TextBlock { Text = p.Detail, TextWrapping = TextWrapping.Wrap, Style = (Style)SettingsList.Resources["Note"] });
+
+            var question = new Flyout();
+            var yes = new Button { Content = "Unlink phone" };
+            yes.Click += async (_, _) => { question.Hide(); await ChangeAsync("-unlink", p.Id); };
+            question.Content = new StackPanel
+            {
+                MaxWidth = 280, Spacing = 12,
+                Children =
+                {
+                    new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "This computer stops syncing " + p.Name + " until you link it again. Your copied photos stay. This computer stays in the phone's list until you unlink it there too." },
+                    yes
+                }
+            };
+            var unlink = new Button { Content = "Unlink", Flyout = question };
+            AutomationProperties.SetName(unlink, "Unlink " + p.Name);
+            Grid.SetColumn(unlink, 1);
+
+            var card = new Grid { Style = (Style)SettingsList.Resources["Card"] };
+            card.ColumnDefinitions.Add(new ColumnDefinition());
+            card.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            card.Children.Add(text);
+            card.Children.Add(unlink);
+            Phones.Children.Add(card);
+        }
+    }
+
+    async void LinkAnother_Click(object sender, RoutedEventArgs e)
+    {
+        ShowSettings(false);
+        await ChangeAsync("-link");
+    }
+
+    async Task ChangeAsync(params string[] change)
+    {
         if (_changing) return;
         _changing = true;
-        try { await StartOverAsync("-unlink"); }
+        try { await StartOverAsync(change); }
         finally { _changing = false; }
     }
 

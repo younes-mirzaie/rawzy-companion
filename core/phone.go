@@ -54,8 +54,9 @@ type photo struct {
 
 type phone struct {
 	base, token string
-	known       bool // it proved that this computer is paired with it
-	noCode      bool // it links by QR code only
+	name        string // what it calls itself, once known; newer phones say
+	known       bool   // it proved that this computer is paired with it
+	noCode      bool   // it links by QR code only
 }
 
 // baseURL turns what someone typed (192.168.1.20, http://192.168.1.20:8096/) into http://host:port.

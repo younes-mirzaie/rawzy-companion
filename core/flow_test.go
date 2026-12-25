@@ -45,9 +45,9 @@ func TestBackgroundGoesOnAfterPauses(t *testing.T) {
 	}))
 	defer phone.Close()
 	var seen []string
-	c := &config{Address: strings.TrimPrefix(phone.URL, "http://"), Token: "mine", Background: true}
+	c := &config{Phones: []linked{{Address: strings.TrimPrefix(phone.URL, "http://"), Token: "mine"}}, Background: true}
 	s := &screen{cfg: c, folder: t.TempDir(), show: func(v view) { seen = append(seen, v.Title) }, answers: make(chan string), changed: make(chan struct{}, 1),
-		scanned: strings.Join(neighbors(), " "), scannedAt: time.Now()}
+		scanned: strings.Join(neighbors(), " "), scannedAt: time.Now(), due: map[string]time.Time{}}
 	for i := 0; i < 50 && s.synced.IsZero(); i++ {
 		if s.watch() {
 			t.Fatal("nobody pressed the button")

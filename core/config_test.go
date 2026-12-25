@@ -3,7 +3,11 @@
 
 package main
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestSettingsAreKept(t *testing.T) {
 	home := t.TempDir()
@@ -11,17 +15,50 @@ func TestSettingsAreKept(t *testing.T) {
 		t.Setenv(v, home)
 	}
 	c := loadConfig()
-	if phone, updates, _ := c.shown(); phone != "" || !updates {
-		t.Fatalf("new settings show %q, %v", phone, updates)
+	if phones, updates, _ := c.shown(); len(phones) != 0 || !updates {
+		t.Fatalf("new settings show %v, %v", phones, updates)
 	}
-	if err := c.change(func() { c.Address, c.Token, c.NoUpdates = "192.168.1.20:8096", "secret", true }); err != nil {
+	if err := c.change(func() { c.Phones, c.NoUpdates = []linked{{Address: "192.168.1.20:8096", Token: "secret"}}, true }); err != nil {
 		t.Fatal(err)
 	}
-	if phone, updates, _ := loadConfig().shown(); phone != "192.168.1.20" || updates {
-		t.Fatalf("kept settings show %q, %v", phone, updates)
+	if phones, updates, _ := loadConfig().shown(); len(phones) != 1 || phones[0].Detail != "Last found at 192.168.1.20" || updates {
+		t.Fatalf("kept settings show %v, %v", phones, updates)
 	}
-	c.change(func() { c.Address, c.Token = "", "" })
-	if phone, updates, _ := loadConfig().shown(); phone != "" || updates {
-		t.Fatalf("after unlinking, the settings show %q, %v", phone, updates)
+	c.forget(who("secret"))
+	if phones, updates, _ := loadConfig().shown(); len(phones) != 0 || updates {
+		t.Fatalf("after unlinking, the settings show %v, %v", phones, updates)
+	}
+}
+
+func TestSeveralPhones(t *testing.T) {
+	home := t.TempDir()
+	for _, v := range []string{"XDG_CONFIG_HOME", "AppData", "HOME"} {
+		t.Setenv(v, home)
+	}
+	path, _ := configPath()
+	os.MkdirAll(filepath.Dir(path), 0o700)
+	os.WriteFile(path, []byte(`{"address":"192.168.1.20:8096","token":"old","background":true}`), 0o600)
+	c := loadConfig()
+	if p := c.phones(); len(p) != 1 || p[0].Token != "old" || p[0].Address != "192.168.1.20:8096" || !c.Background {
+		t.Fatal("lost the phone of an older version", p)
+	}
+	c.remember(&phone{base: "http://192.168.1.30:8096", token: "b", name: "My: iPhone."})
+	c.remember(&phone{base: "http://192.168.1.31:8096", token: "c", name: "my iphone"})
+	c.remember(&phone{base: "http://192.168.1.21:8096", token: "old", name: "Lumia 950"})
+	p := loadConfig().phones()
+	if len(p) != 3 || p[0].Folder != "" || p[0].Name != "Lumia 950" || p[0].Address != "192.168.1.21:8096" || p[1].Folder != "My iPhone" || p[2].Folder != "my iphone 2" {
+		t.Fatal(p)
+	}
+	c.remember(&phone{base: "http://192.168.1.31:8096", token: "c2", name: "my iphone"})
+	if p := c.phones(); len(p) != 3 || p[2].Token != "c2" {
+		t.Fatal("linking a phone again made a second one", p)
+	}
+	c.forget(who("old"))
+	c.remember(&phone{base: "http://192.168.1.21:8096", token: "new", name: "../x"})
+	if p := loadConfig().phones(); len(p) != 3 || p[2].Folder != "" {
+		t.Fatal("the photo folder itself was free again", p)
+	}
+	if folderName("../x") != "x" || folderName(" . ") != "Phone" {
+		t.Fatal(folderName("../x"))
 	}
 }

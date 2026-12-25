@@ -125,7 +125,7 @@ func TestScanFindsThePairedPhone(t *testing.T) {
 	helloPhone(t, "127.0.0.22:"+port, "mine")
 	hosts := []string{"127.0.0.20", "127.0.0.21", "127.0.0.22"}
 	var known []string
-	for _, p := range scan(hosts, port, "mine", time.Second) {
+	for _, p := range scan(hosts, port, []string{"mine"}, time.Second) {
 		if p.known {
 			known = append(known, p.base)
 		}
@@ -133,10 +133,22 @@ func TestScanFindsThePairedPhone(t *testing.T) {
 	if len(known) != 1 || known[0] != "http://127.0.0.22:"+port {
 		t.Fatal(known)
 	}
-	for _, p := range scan(hosts, port, "", time.Second) {
+	for _, p := range scan(hosts, port, []string{""}, time.Second) {
 		if p.known {
 			t.Fatal("known without a token")
 		}
+	}
+	if there, missing := lastKnown([]linked{{Address: "127.0.0.21:" + port, Token: "mine"}, {Address: "127.0.0.22:" + port, Token: "mine"}}, time.Second); len(there) != 1 || len(missing) != 1 {
+		t.Fatal(there, missing)
+	}
+	both := 0
+	for _, p := range scan(hosts, port, []string{"mine", "someone else's"}, time.Second) {
+		if p.known {
+			both++
+		}
+	}
+	if both != 2 {
+		t.Fatal("found", both, "of two linked phones")
 	}
 	if *other {
 		t.Fatal("sent the token to another phone")

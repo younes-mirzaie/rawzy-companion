@@ -19,10 +19,15 @@ struct Page: Decodable {
     var button = ""
     var restart = false
     var folder = ""
-    var phone = ""
+    var phones: [LinkedPhone] = []
     var updates = true
     var background = false
     var version = ""
+}
+
+/// A phone in the settings.
+struct LinkedPhone: Decodable, Identifiable {
+    let id, name, detail: String
 }
 
 /// Runs the core and passes pages and answers between it and the window.
@@ -117,7 +122,9 @@ final class Core: ObservableObject {
         startOver(["-folder", folder.path])
     }
 
-    func unlink() { startOver(["-unlink"]) }
+    func unlink(_ phone: LinkedPhone) { startOver(["-unlink", phone.id]) }
+
+    func linkAnother() { startOver(["-link"]) }
 
     /// Ends the core and starts it again with a changed setting.
     private func startOver(_ change: [String]) {
@@ -125,7 +132,7 @@ final class Core: ObservableObject {
         let old = process
         run += 1
         let run = run
-        page = Page(folder: page.folder, phone: page.phone, updates: page.updates, background: page.background, version: page.version)
+        page = Page(folder: page.folder, phones: page.phones, updates: page.updates, background: page.background, version: page.version)
         try? answers.fileHandleForWriting.close()  // it removes a half copied photo, then ends
         Task {
             await Task.detached { if old.isRunning { old.waitUntilExit() } }.value
@@ -148,7 +155,7 @@ final class Core: ObservableObject {
     private func stopped() {
         guard !page.restart else { return }
         page = Page(title: "Rawzy stopped", detail: "Quit it and open it again.", busy: false,
-                    folder: page.folder, phone: page.phone, updates: page.updates, background: page.background, version: page.version)
+                    folder: page.folder, phones: page.phones, updates: page.updates, background: page.background, version: page.version)
     }
 
     /// The app's own place. macOS runs a downloaded app from a hidden copy until it is allowed or

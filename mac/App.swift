@@ -155,7 +155,8 @@ struct SettingsButton: View {
 
 struct Options: View {
     @ObservedObject var core: Core
-    @State private var unlinking = false
+    @Environment(\.openWindow) private var openWindow
+    @State private var unlinking: LinkedPhone?
 
     var body: some View {
         let page = core.page
@@ -164,8 +165,19 @@ struct Options: View {
                 row("Photo folder", page.folder.isEmpty ? "Not chosen yet" : page.folder) {
                     Button("Change…") { core.chooseFolder() }.accessibilityLabel("Change the photo folder")
                 }
-                row("Linked phone", page.phone.isEmpty ? "None" : "Last found at \(page.phone)") {
-                    if !page.phone.isEmpty { Button("Unlink…") { unlinking = true } }
+                if page.phones.isEmpty {
+                    row("Linked phone", "None") {}
+                }
+                ForEach(page.phones) { phone in
+                    row(phone.name, phone.detail) {
+                        Button("Unlink…") { unlinking = phone }.accessibilityLabel("Unlink \(phone.name)")
+                    }
+                }
+                if !page.phones.isEmpty {
+                    Button("Link another phone") {
+                        core.linkAnother()
+                        openWindow(id: "main")  // it shows the QR code
+                    }
                 }
                 Toggle(isOn: Binding(get: { page.updates }, set: { core.setUpdates($0) })) {
                     Text("Update automatically")
@@ -191,10 +203,11 @@ struct Options: View {
         .formStyle(.grouped)
         .frame(width: 460)
         .fixedSize(horizontal: false, vertical: true)
-        .confirmationDialog("Unlink this phone?", isPresented: $unlinking) {
-            Button("Unlink phone", role: .destructive) { core.unlink() }
-        } message: {
-            Text("This Mac stops syncing until you link a phone again. Your copied photos stay. It stays in the phone's list until you unlink it there too.")
+        .confirmationDialog("Unlink \(unlinking?.name ?? "phone")?", isPresented: Binding(get: { unlinking != nil }, set: { if !$0 { unlinking = nil } }),
+                            presenting: unlinking) { phone in
+            Button("Unlink phone", role: .destructive) { core.unlink(phone) }
+        } message: { phone in
+            Text("This Mac stops syncing \(phone.name) until you link it again. Your copied photos stay. This Mac stays in the phone's list until you unlink it there too.")
         }
     }
 

@@ -9,7 +9,10 @@ namespace RawPhotosSync;
 
 /// <summary>What the core (../core/main.go) wants shown.</summary>
 public sealed record View(string Title, string Detail = "", bool Busy = false, double Progress = -1,
-    string Ask = "", string Hint = "", string Error = "", byte[]? Qr = null, bool Digits = false, string Button = "", bool Pick = false, bool Restart = false, string Folder = "", string Phone = "", bool Updates = true, bool Background = false, string Version = "");
+    string Ask = "", string Hint = "", string Error = "", byte[]? Qr = null, bool Digits = false, string Button = "", bool Pick = false, bool Restart = false, string Folder = "", IReadOnlyList<LinkedPhone>? Phones = null, bool Updates = true, bool Background = false, string Version = "");
+
+/// <summary>A phone in the settings.</summary>
+public sealed record LinkedPhone(string Id, string Name, string Detail);
 
 /// <summary>Runs the core and passes views and answers between it and the window.</summary>
 sealed class Core
@@ -17,7 +20,7 @@ sealed class Core
     static readonly JsonSerializerOptions Names = new(JsonSerializerDefaults.Web);
     readonly Process _process;
 
-    /// <param name="change">A setting to change first: -folder and the folder, or -unlink.</param>
+    /// <param name="change">A setting to change first: -folder and the folder, -unlink and a phone's id, or -link.</param>
     /// <param name="show">Called on a background thread; null when the core ended by itself.</param>
     public Core(string[] change, Action<View?> show)
     {
