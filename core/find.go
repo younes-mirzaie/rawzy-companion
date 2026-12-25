@@ -43,7 +43,10 @@ func hello(ctx context.Context, base, token string) (*phone, error) {
 		return nil, errUnreachable
 	}
 	defer a.Body.Close()
-	var answer struct{ App, Proof string }
+	var answer struct {
+		App, Proof string
+		Code       *bool // false on a phone without a typed code; older ones don't say
+	}
 	if a.StatusCode == http.StatusUnauthorized {
 		return nil, errors.New("that phone needs a newer Rawzy. Update it in Unesbrews")
 	}
@@ -51,13 +54,14 @@ func hello(ctx context.Context, base, token string) (*phone, error) {
 	if a.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(a.Body, 4096)).Decode(&answer) != nil || answer.App != "Raw Photos" {
 		return nil, errOther
 	}
+	noCode := answer.Code != nil && !*answer.Code
 	mac := hmac.New(sha256.New, key[:])
 	mac.Write([]byte(nonce))
 	proof, _ := hex.DecodeString(answer.Proof)
 	if token == "" || !hmac.Equal(proof, mac.Sum(nil)) {
-		return &phone{base: base}, nil
+		return &phone{base: base, noCode: noCode}, nil
 	}
-	return &phone{base: base, token: token, known: true}, nil
+	return &phone{base: base, token: token, known: true, noCode: noCode}, nil
 }
 
 // lastKnown is the linked phone if it still answers at its last address.

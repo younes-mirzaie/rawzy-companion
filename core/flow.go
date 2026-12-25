@@ -93,6 +93,11 @@ func (s *screen) sync(p *phone) (again bool) {
 	var copied int
 	if err == nil {
 		copied, err = syncTo(s.folder, p, photos, func(at progress) {
+			if at.checking {
+				s.put(view{Title: fmt.Sprintf("Checking %d of %d", at.index, at.count), Detail: at.name,
+					Progress: float64(at.index-1) / float64(at.count)})
+				return
+			}
 			s.put(view{
 				Title:    fmt.Sprintf("Copying %d of %d", at.index, at.count),
 				Detail:   at.name + ", " + size(at.total-at.done) + " left",
@@ -212,7 +217,9 @@ func (s *screen) link(near *phone) *phone {
 	}()
 	// a phone that was near stays: it can miss a knock, and the typed address may be out of reach of scan
 	show := func() {
-		if near != nil {
+		if near != nil && near.noCode {
+			v.Ask, v.Hint, v.Digits, v.Button = "", "", false, ""
+		} else if near != nil {
 			v.Ask, v.Hint, v.Digits, v.Button = "Or type the phone's code", "", true, "Link"
 		} else {
 			v.Ask, v.Hint, v.Digits, v.Button = "Phone address (optional)", "192.168.1.20", false, "Connect"

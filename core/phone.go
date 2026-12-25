@@ -5,6 +5,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -22,6 +24,7 @@ var (
 	errPair        = errors.New("the phone doesn't know this computer any more. Try again to pair with it")
 	errUnreachable = errors.New("can't reach the phone. Check that Rawzy is open there with Web access on, and that both are on the same Wi-Fi")
 	errPausing     = errors.New("the phone is pausing. Try again in a moment")
+	errDiffers     = errors.New("a copy differs from the photo on the phone. Try again to copy it once more")
 	errStopped     = errors.New("the copy stopped early. Keep Rawzy open on the phone, then try again")
 )
 
@@ -44,11 +47,15 @@ type photo struct {
 	Name string `json:"name"`
 	Size int64  `json:"size"`
 	Date int64  `json:"date"` // milliseconds since 1970
+	// whether the phone knows that a computer has an exact copy; nil when it doesn't want to know,
+	// because it isn't set to clear copied photos
+	Copied *bool `json:"copied"`
 }
 
 type phone struct {
 	base, token string
 	known       bool // it proved that this computer is paired with it
+	noCode      bool // it links by QR code only
 }
 
 // baseURL turns what someone typed (192.168.1.20, http://192.168.1.20:8096/) into http://host:port.
@@ -101,6 +108,9 @@ func (p *phone) do(ctx context.Context, method, path, body string) (*http.Respon
 	if a.StatusCode == http.StatusServiceUnavailable {
 		return nil, errPausing
 	}
+	if a.StatusCode == http.StatusConflict {
+		return nil, errDiffers
+	}
 	msg, _ := io.ReadAll(io.LimitReader(a.Body, 300))
 	if len(msg) == 0 {
 		return nil, errors.New("the phone couldn't answer. Try again")
@@ -138,6 +148,26 @@ func (p *phone) pair(code string) error {
 		}
 	}
 	return errors.New("the answer didn't come from Rawzy. Check the address")
+}
+
+// prove tells the phone the SHA-256 of a copy, which the phone compares with its own photo.
+func (p *phone) prove(ph photo, file string) error {
+	f, err := os.Open(file)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(closing, time.Minute)
+	defer cancel()
+	a, err := p.do(ctx, "POST", "/api/copied/"+url.PathEscape(ph.ID), hex.EncodeToString(h.Sum(nil)))
+	if err == nil {
+		a.Body.Close()
+	}
+	return err
 }
 
 // copyTo writes one photo to w and reports each step's byte count.

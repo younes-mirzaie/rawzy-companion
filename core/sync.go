@@ -37,19 +37,26 @@ type progress struct {
 	done, total  int64
 	index, count int
 	name         string
+	checking     bool // comparing copies made earlier, for a phone that clears copied photos
 }
+
+// differs has the photos whose file here isn't the same any more, usually because it was edited.
+var differs = map[string]bool{}
 
 // syncTo copies every photo whose name isn't in the folder yet and returns how many it copied. A
 // file that is there stays as it is whatever its size, because photo editors write their changes
-// into DNG files.
+// into DNG files. A phone that clears copied photos is then told which ones are here exactly.
 func syncTo(folder string, p *phone, photos []photo, show func(progress)) (int, error) {
-	var todo []photo
+	var todo, unproven []photo
 	at := progress{}
 	for _, ph := range photos {
 		if !safeName(ph.Name) {
 			continue
 		}
-		if _, err := os.Lstat(filepath.Join(folder, ph.Name)); err == nil {
+		if i, err := os.Lstat(filepath.Join(folder, ph.Name)); err == nil {
+			if ph.Copied != nil && !*ph.Copied && i.Mode().IsRegular() && i.Size() == ph.Size && !differs[ph.ID] {
+				unproven = append(unproven, ph)
+			}
 			continue
 		} else if !os.IsNotExist(err) {
 			return 0, errors.New("this folder can't be read. Move Rawzy to another folder and open it there")
@@ -68,9 +75,24 @@ func syncTo(folder string, p *phone, photos []photo, show func(progress)) (int, 
 				show(at)
 			}
 		})
+		if err == nil && ph.Copied != nil {
+			to := filepath.Join(folder, ph.Name)
+			if err = p.prove(ph, to); errors.Is(err, errDiffers) {
+				os.Remove(to) // made a moment ago and damaged; the next sync copies it again
+			}
+		}
 		if err != nil {
 			return i, err
 		}
+	}
+	for i, ph := range unproven {
+		show(progress{index: i + 1, count: len(unproven), name: ph.Name, checking: true})
+		err := p.prove(ph, filepath.Join(folder, ph.Name))
+		if errors.Is(err, errDiffers) {
+			differs[ph.ID] = true
+		} else if phoneLeft(err) || errors.Is(err, errPair) {
+			return len(todo), err
+		} // anything else is about this photo alone, which then stays on the phone
 	}
 	return len(todo), nil
 }
@@ -99,6 +121,9 @@ func copyOne(folder string, p *phone, ph photo, step func(int)) error {
 		return cantWrite(err)
 	}
 	err = p.copyTo(f, ph, step)
+	if err == nil {
+		err = f.Sync() // on the drive, before the phone hears of it
+	}
 	if e := f.Close(); err == nil {
 		err = e
 	}

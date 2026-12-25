@@ -10,12 +10,14 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -202,5 +204,47 @@ func TestPhotoFolder(t *testing.T) {
 	}
 	if f := photoFolder(filepath.Join(home, "Photos", "x"), &config{}); f != filepath.Join(home, "Photos") {
 		t.Fatal(f)
+	}
+}
+
+// A phone that clears copied photos hears of exact copies only, whether made now or earlier.
+func TestProvesExactCopies(t *testing.T) {
+	sum := sha256.Sum256([]byte("12345"))
+	var proven, wrong []string
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" {
+			fmt.Fprint(w, "12345")
+			return
+		}
+		id := strings.TrimPrefix(r.URL.Path, "/api/copied/")
+		if b, _ := io.ReadAll(r.Body); id == "damaged" || string(b) != hex.EncodeToString(sum[:]) {
+			wrong = append(wrong, id)
+			w.WriteHeader(http.StatusConflict)
+			return
+		}
+		proven = append(proven, id)
+	}))
+	defer s.Close()
+	dir := t.TempDir()
+	for name, text := range map[string]string{"same.dng": "12345", "edited.dng": "1234x", "longer.dng": "123456", "done.dng": "12345", "off.dng": "12345"} {
+		os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644)
+	}
+	no, yes := false, true
+	l := []photo{{ID: "same", Name: "same.dng", Size: 5, Copied: &no}, {ID: "edited", Name: "edited.dng", Size: 5, Copied: &no}, {ID: "longer", Name: "longer.dng", Size: 5, Copied: &no},
+		{ID: "done", Name: "done.dng", Size: 5, Copied: &yes}, {ID: "off", Name: "off.dng", Size: 5}, {ID: "new", Name: "new.dng", Size: 5, Copied: &no}}
+	for range 2 {
+		if _, err := syncTo(dir, &phone{base: s.URL}, l, func(progress) {}); err != nil {
+			t.Fatal(err)
+		}
+		l[0].Copied, l[5].Copied = &yes, &yes
+	}
+	if fmt.Sprint(proven, wrong) != "[new same] [edited]" {
+		t.Fatal(proven, wrong)
+	}
+	if n, err := syncTo(dir, &phone{base: s.URL}, []photo{{ID: "damaged", Name: "damaged.dng", Size: 5, Copied: &no}}, func(progress) {}); n != 0 || !errors.Is(err, errDiffers) {
+		t.Fatal(n, err)
+	}
+	if n := names(t, dir); len(n) != 6 {
+		t.Fatal("kept a damaged copy or removed another file", n)
 	}
 }

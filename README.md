@@ -23,6 +23,10 @@ without opening either app, whenever the phone is awake or charging on the same 
 starts when you sign in and stays in the notification area or the menu bar; closing its window doesn't
 quit it.
 
+If Rawzy on the phone (0.6 or later) is set to clear copied photos, the app proves each copy to the phone, also the
+ones it made earlier. The phone deletes its own photo after the time you chose there. Copies you edited or
+deleted here don't count, so those photos stay on the phone.
+
 It adds the photos whose names aren't in the folder yet. It never replaces or deletes a file, so
 edits saved into a DNG are safe. A photo you delete from the folder is copied again next time, unless
 you delete it on the phone too.
