@@ -56,7 +56,7 @@ func (p *phone) goDirect(d *directLinks, wait time.Duration) bool {
 	for {
 		for _, address := range d.newest() {
 			ask, done := context.WithTimeout(ctx, askDirect)
-			q, err := hello(ask, "http://"+address, p.token)
+			q, err := hello(ask, "http://"+address, p.key)
 			done()
 			if err == nil && q.known {
 				p.wifi, p.base = p.base, q.base

@@ -6,7 +6,8 @@ The apps also contain:
 | What | Where | License |
 |---|---|---|
 | [rsc.io/qr](https://github.com/rsc/qr) makes the QR code | both apps | BSD 3-Clause, below |
-| [Go](https://go.dev) runtime and library | both apps | BSD 3-Clause, below |
+| [flynn/noise](https://github.com/flynn/noise) encrypts syncing | both apps | BSD 3-Clause, below |
+| [Go](https://go.dev) runtime and library, with golang.org/x/crypto and x/sys | both apps | BSD 3-Clause, below |
 | [.NET](https://github.com/dotnet/runtime) | Windows app | [MIT](https://github.com/dotnet/runtime/blob/main/LICENSE.TXT) |
 | [Windows App SDK](https://github.com/microsoft/WindowsAppSDK) and WinUI | Windows app | [Microsoft's license](https://www.nuget.org/packages/Microsoft.WindowsAppSDK.WinUI/2.7.2/License) |
 
@@ -42,4 +43,5 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-rsc.io/qr has the same text under "Copyright (c) 2009 The Go Authors. All rights reserved."
+rsc.io/qr has the same text under "Copyright (c) 2009 The Go Authors. All rights reserved.", and
+flynn/noise under "Copyright (c) 2015 Prime Directive, Inc. All rights reserved."

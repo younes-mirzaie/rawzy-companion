@@ -1,7 +1,7 @@
 # What's Rawzy Companion?
 
 Raw made Easy. Copies the raw photos through [Rawzy on your phone](https://github.com/younes-mirzaie/homebrews-windows/tree/main/raw-photos)
-to a folder on your computer over local network.
+to a folder on your computer over local network, encrypted.
 
 ## Downloads
 

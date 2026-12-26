@@ -42,9 +42,9 @@ func (s *screen) run() (again bool) {
 func (s *screen) watch() (asked bool) {
 	var now []linked
 	for _, l := range s.cfg.phones() {
-		if !time.Now().Before(s.due[l.Token]) {
+		if !time.Now().Before(s.due[l.Key]) {
 			now = append(now, l)
-			s.due[l.Token] = time.Now().Add(lookAgain)
+			s.due[l.Key] = time.Now().Add(lookAgain)
 		}
 	}
 	if there := s.nearby(now); len(there) > 0 {
@@ -61,7 +61,7 @@ func (s *screen) rest() (asked bool) {
 	}
 	next := time.Now().Add(syncAgain)
 	for _, l := range s.cfg.phones() {
-		if d := s.due[l.Token]; d.Before(next) {
+		if d := s.due[l.Key]; d.Before(next) {
 			next = d
 		}
 	}
@@ -93,7 +93,7 @@ func (s *screen) nearby(phones []linked) []*phone {
 		return there
 	}
 	s.scanned, s.scannedAt = network, time.Now()
-	for _, p := range scan(hosts, defaultPort, tokens(missing), 2*time.Second) {
+	for _, p := range scan(hosts, defaultPort, keys(missing), 2*time.Second) {
 		if p.known {
 			there = append(there, p)
 		}
@@ -111,21 +111,21 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 	synced := map[string]bool{}
 	for _, p := range there {
 		s.cfg.remember(p) // it may have a new address
-		i := slices.IndexFunc(phones, func(l linked) bool { return l.Token == p.token })
+		i := slices.IndexFunc(phones, func(l linked) bool { return l.Key == p.key })
 		if i < 0 {
 			continue
 		}
 		l := phones[i]
-		synced[l.Token] = true
+		synced[l.Key] = true
 		t, c, err := s.copyFrom(p, l, several)
 		total, copied = total+t, copied+c
-		s.due[l.Token] = time.Now().Add(syncAgain)
+		s.due[l.Key] = time.Now().Add(syncAgain)
 		switch {
 		case err == nil:
 			s.synced = time.Now()
 		case phoneLeft(err) && s.cfg.watching():
-			s.due[l.Token] = time.Now().Add(goOn)
-			delete(synced, l.Token)
+			s.due[l.Key] = time.Now().Add(goOn)
+			delete(synced, l.Key)
 			s.result = view{}
 		case several:
 			problems = append(problems, l.name()+": "+sentence(err))
@@ -151,7 +151,7 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 	}
 	if asked {
 		for _, l := range phones {
-			if !slices.ContainsFunc(there, func(p *phone) bool { return p.token == l.Token }) {
+			if !slices.ContainsFunc(there, func(p *phone) bool { return p.key == l.Key }) {
 				v.Detail += " " + l.name() + " not found."
 			}
 		}
@@ -252,7 +252,13 @@ func (s *screen) connect() []*phone {
 		// the only phone doesn't know this computer any more: link it again
 		if len(phones) == 1 && (stranger != nil || errors.Is(err, errMany)) {
 			p := s.link(stranger, false)
-			s.cfg.change(func() { s.cfg.Phones[0].Token = p.token })
+			s.cfg.change(func() {
+				for i := range s.cfg.Phones {
+					if s.cfg.Phones[i].Key == phones[0].Key {
+						s.cfg.Phones[i].Key = p.key
+					}
+				}
+			})
 			return []*phone{s.keep(p)}
 		}
 		v := view{Title: "Phone not found", Button: "Look again", Ask: "Phone address", Hint: "192.168.1.20",
@@ -279,7 +285,7 @@ func (s *screen) connect() []*phone {
 func (s *screen) keep(p *phone) *phone {
 	s.cfg.remember(p)
 	for _, l := range s.cfg.phones() {
-		if l.Token == p.token && l.New {
+		if l.Key == p.key && l.New {
 			s.confirm(l.mark())
 		}
 	}
@@ -319,20 +325,34 @@ func (s *screen) linkAnother() bool {
 	return true
 }
 
+// renew links the phones again that were linked before syncing was encrypted, until the person cancels.
+func (s *screen) renew() {
+	for s.cfg.outdated() {
+		p := s.link(nil, len(s.cfg.phones()) > 0)
+		if p == nil {
+			return
+		}
+		s.keep(p)
+	}
+}
+
 // how often to look for the phone while the QR code shows
 var lookEvery = 3 * time.Second
 
 // link shows a QR code with a new key and waits until a phone knows that key, because it scanned the
 // code. The person can cancel another phone, after the first, and then it returns nil.
 func (s *screen) link(near *phone, another bool) *phone {
-	k := make([]byte, 24)
+	k := make([]byte, keySize)
 	rand.Read(k)
 	key := hex.EncodeToString(k)
 	v := view{Title: "Scan with Rawzy on your phone"}
 	if another {
 		v.Button = "Cancel"
 	}
-	if c, err := qr.Encode("rawphotos:link?key="+key+"&name="+url.PathEscape(deviceName()), qr.M); err == nil {
+	if s.cfg.outdated() {
+		v.Detail = "Update Rawzy on the phone first."
+	}
+	if c, err := qr.Encode("rawzy:link?key="+key+"&name="+url.PathEscape(deviceName()), qr.M); err == nil {
 		v.QR = c.PNG()
 	}
 	ctx, stop := context.WithCancel(context.Background())

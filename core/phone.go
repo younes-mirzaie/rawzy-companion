@@ -40,11 +40,6 @@ func phoneLeft(err error) bool {
 // how long the phone may go silent before a copy counts as stopped
 var stall = 30 * time.Second
 
-// no proxies: the phone is on the same network. Each request brings its own time limit.
-var client = &http.Client{Transport: &http.Transport{
-	DialContext: (&net.Dialer{Timeout: 6 * time.Second}).DialContext,
-}}
-
 type photo struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -56,12 +51,13 @@ type photo struct {
 }
 
 type phone struct {
-	base, token string
-	name        string // what it calls itself, once known; newer phones say
-	known       bool   // it proved that this computer is linked to it
-	direct      bool   // it can be reached by a direct link too
-	waits       bool   // it has a sync button that this side can wait for
-	wifi        string // its base on Wi-Fi, while base is a direct link
+	base   string
+	key    string // from the QR code, in hex; it encrypts everything
+	name   string // what it calls itself, once known; newer phones say
+	known  bool   // it knows the key, so this computer is linked to it
+	direct bool   // it can be reached by a direct link too
+	waits  bool   // it has a sync button that this side can wait for
+	wifi   string // its base on Wi-Fi, while base is a direct link
 }
 
 // baseURL turns what someone typed (192.168.1.20, http://192.168.1.20:8096/) into http://host:port.
@@ -116,10 +112,13 @@ func (p *phone) do(ctx context.Context, method, path, body string, headers ...st
 	for i := 0; i < len(headers); i += 2 {
 		r.Header.Set(headers[i], headers[i+1])
 	}
-	if p.token != "" {
-		r.AddCookie(&http.Cookie{Name: "raws", Value: p.token})
+	a, err := clientFor(p.key).Do(r)
+	if errors.Is(err, errPair) {
+		return nil, errPair
 	}
-	a, err := client.Do(r)
+	if errors.Is(err, errOther) {
+		return nil, errOther
+	}
 	if err != nil {
 		return nil, errUnreachable
 	}
@@ -127,9 +126,6 @@ func (p *phone) do(ctx context.Context, method, path, body string, headers ...st
 		return a, nil
 	}
 	defer a.Body.Close()
-	if a.StatusCode == http.StatusUnauthorized {
-		return nil, errPair
-	}
 	if a.StatusCode == http.StatusServiceUnavailable {
 		return nil, errPausing
 	}
