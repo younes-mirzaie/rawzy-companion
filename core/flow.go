@@ -377,6 +377,11 @@ func (s *screen) keep(p *phone) *phone {
 			s.confirm(l.mark())
 		}
 	}
+	for _, l := range s.cfg.phones() {
+		if l.Key == p.key {
+			p.wake = l.Wake // it can have been turned on meanwhile
+		}
+	}
 	return p
 }
 

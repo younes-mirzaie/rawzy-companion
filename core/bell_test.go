@@ -213,7 +213,7 @@ func turnOn(t *testing.T, asks bool) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("AppData", t.TempDir())
 	told := make(chan struct{}, 1)
-	phone := newPhone(func(w http.ResponseWriter, r *http.Request) {
+	server := newPhone(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/hello":
 			fmt.Fprint(w, `{"wait":true,"bell":true,"wake":true}`)
@@ -224,8 +224,8 @@ func turnOn(t *testing.T, asks bool) {
 			<-r.Context().Done()
 		}
 	})
-	defer phone.Close()
-	l := linked{Address: strings.TrimPrefix(phone.URL, "http://"), Key: mine, Bell: true, Waits: true, New: asks}
+	defer server.Close()
+	l := linked{Address: strings.TrimPrefix(server.URL, "http://"), Key: mine, Bell: true, Waits: true, New: asks}
 	offered := make(chan struct{}, 9)
 	s := &screen{cfg: &config{Phones: []linked{l}}, answers: make(chan string, 1), changed: make(chan struct{}, 1),
 		bells: bells{came: make(chan struct{}, 1)}, show: func(v view) {
@@ -236,7 +236,9 @@ func turnOn(t *testing.T, asks bool) {
 	ended := make(chan bool)
 	go func() {
 		if asks {
-			s.confirm(l.mark())
+			if p := s.keep(&phone{base: server.URL, key: mine, waits: true, bell: true}); !p.wake {
+				t.Error("forgot that it was turned on")
+			}
 		} else {
 			s.wait(view{Title: "Up to date", Button: "Sync again"}, time.Minute)
 		}
@@ -254,5 +256,5 @@ func turnOn(t *testing.T, asks bool) {
 	}
 	s.answers <- ""
 	<-ended
-	phone.CloseClientConnections()
+	server.CloseClientConnections()
 }
