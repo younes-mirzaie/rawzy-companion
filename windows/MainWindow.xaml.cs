@@ -93,7 +93,7 @@ public sealed partial class MainWindow : Window
 
     void Start(params string[] change)
     {
-        Show(new View("Starting", Busy: true, Folder: _view.Folder, Phones: _view.Phones, Updates: _view.Updates, Background: _view.Background, Startup: _view.Startup, Version: _view.Version));
+        Show(new View("Starting", Busy: true, Folder: _view.Folder, Phones: _view.Phones, Updates: _view.Updates, Background: _view.Background, Startup: _view.Startup, Notify: _view.Notify, Version: _view.Version));
         int run = ++_run;   // an earlier core may still have something to say
         try { _core = new Core(change, v => DispatcherQueue.TryEnqueue(() => { if (run == _run) Show(v); })); }
         catch (System.ComponentModel.Win32Exception) { Show(null); }
@@ -140,7 +140,7 @@ public sealed partial class MainWindow : Window
     void Show(View? v)
     {
         if (_view.Restart) return;
-        v ??= new View("Rawzy Companion stopped", "Quit and reopen it.", State: "problem", Folder: _view.Folder, Phones: _view.Phones, Updates: _view.Updates, Background: _view.Background, Startup: _view.Startup, Version: _view.Version);
+        v ??= new View("Rawzy Companion stopped", "Quit and reopen it.", State: "problem", Folder: _view.Folder, Phones: _view.Phones, Updates: _view.Updates, Background: _view.Background, Startup: _view.Startup, Notify: _view.Notify, Version: _view.Version);
         bool newQuestion = v.Ask != "" && v.Ask != _view.Ask;
         bool newButton = v.Button != "" && v.Button != _view.Button;   // not when only the time of the last sync changed
         if (v.Restart)
@@ -187,6 +187,8 @@ public sealed partial class MainWindow : Window
             InBackground.IsOn = v.Background;
             AtStartup.IsOn = v.Startup;
             AtStartup.IsEnabled = v.Background;
+            Notes.IsOn = v.Notify;
+            Notes.IsEnabled = v.Background;
         }
         else if (v.Version != "" && v.Startup != _atSignIn) AtStartup.IsOn = v.Startup;   // it comes back with the other one
         if (v.Version != "")   // without one, the core hasn't said yet
@@ -374,7 +376,7 @@ public sealed partial class MainWindow : Window
     {
         if (Settings.Visibility == Visibility.Collapsed) return;   // Show set it
         SetBackground(InBackground.IsOn);
-        AtStartup.IsEnabled = InBackground.IsOn;
+        AtStartup.IsEnabled = Notes.IsEnabled = InBackground.IsOn;
         if (!InBackground.IsOn) AtStartup.IsOn = false;
     }
 
@@ -395,6 +397,12 @@ public sealed partial class MainWindow : Window
         if (Settings.Visibility == Visibility.Collapsed) return;   // Show set it
         // when syncing in the background is turned off, this only shows that it doesn't start either
         if (InBackground.IsOn) _core?.SetStartup(AtStartup.IsOn);
+    }
+
+    void Notes_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (Settings.Visibility == Visibility.Collapsed) return;   // Show set it
+        _core?.SetNotify(Notes.IsOn);
     }
 
     [DllImport("user32.dll")]

@@ -293,6 +293,12 @@ struct Options: View {
                 }
                 .tint(.rawzy)
                 .disabled(!page.background)
+                Toggle(isOn: Binding(get: { page.notify }, set: { core.setNotify($0) })) {
+                    Text("Notifications")
+                    if core.notesRefused && page.notify { Text("Allow them in System Settings, Notifications.") }
+                }
+                .tint(.rawzy)
+                .disabled(!page.background)
             } footer: {
                 HStack {
                     Text(page.version.isEmpty ? "" : "Version \(page.version)")
