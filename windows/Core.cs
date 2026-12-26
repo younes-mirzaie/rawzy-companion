@@ -9,7 +9,7 @@ namespace RawPhotosSync;
 
 /// <summary>What the core (../core/main.go) wants shown.</summary>
 public sealed record View(string Title, string Detail = "", bool Busy = false, double Progress = -1,
-    string Ask = "", string Hint = "", string Answer = "", string Error = "", byte[]? Qr = null, string Button = "", bool Pick = false, string Place = "", bool Restart = false, string Folder = "", IReadOnlyList<LinkedPhone>? Phones = null, bool Updates = true, bool Background = false, string Version = "", string State = "");
+    string Ask = "", string Hint = "", string Answer = "", string Error = "", byte[]? Qr = null, string Button = "", bool Pick = false, string Place = "", bool Restart = false, string Folder = "", IReadOnlyList<LinkedPhone>? Phones = null, bool Updates = true, bool Background = false, bool Startup = false, string Note = "", IReadOnlyList<string>? Bells = null, IReadOnlyList<string>? Ring = null, string Version = "", string State = "");
 
 /// <summary>A phone in the settings.</summary>
 public sealed record LinkedPhone(string Id, string Name, string Folder, string Error);
@@ -56,6 +56,11 @@ sealed class Core
     public void SetUpdates(bool updates) => Send(new { updates });
 
     public void SetBackground(bool background) => Send(new { background });
+
+    public void SetStartup(bool startup) => Send(new { startup });
+
+    /// <summary>What a phone does with its bell (Bell.cs).</summary>
+    public void Hear(string bell, string says) => Send(new { bell, says });
 
     void Send(object message)
     {

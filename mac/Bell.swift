@@ -11,6 +11,8 @@ import CoreBluetooth
 final class Bell: NSObject, ObservableObject {
     /// macOS doesn't let Rawzy use Bluetooth.
     @Published private(set) var refused = false
+    /// Bluetooth is turned off, or this Mac has none.
+    @Published private(set) var off = false
     /// Told what an iPhone does with its bell: "near", "gone" or "called".
     var says: (_ bell: String, _ what: String) -> Void = { _, _ in }
 
@@ -97,6 +99,7 @@ final class Bell: NSObject, ObservableObject {
 extension Bell: @preconcurrency CBPeripheralManagerDelegate {
     func peripheralManagerDidUpdateState(_ manager: CBPeripheralManager) {
         refused = manager.state == .unauthorized
+        off = manager.state == .poweredOff || manager.state == .unsupported
         hang()
     }
 

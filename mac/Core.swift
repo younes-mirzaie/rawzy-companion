@@ -3,6 +3,7 @@
 
 import AppKit
 import ServiceManagement
+import UserNotifications
 
 /// What the core (../core/main.go) wants shown.
 struct Page: Decodable {
@@ -24,6 +25,9 @@ struct Page: Decodable {
     var phones: [LinkedPhone] = []
     var updates = true
     var background = false
+    var startup = false
+    /// To show as a notification, once.
+    var note = ""
     var direct = false
     /// Bluetooth services to offer, and those of them to ring; null when there is none.
     var bells: [String]? = []
@@ -46,6 +50,7 @@ final class Core: ObservableObject {
             bell.offer(page.bells ?? [], ring: page.ring ?? [])
             stayAwake()
             startAtLogin()
+            if page.background { notify(page.note) }
             Core.inBackground = page.background
             if Core.startedHidden && !page.background && !Delegate.hasWindow { NSApp.terminate(nil) }  // it was turned off
         }
@@ -65,6 +70,7 @@ final class Core: ObservableObject {
     private var activity: (any NSObjectProtocol)?
     private var isCopying: Bool?
     private var startsAtLogin: Bool?
+    private var asked = false
     private var process = Process()
     private var answers = Pipe()
     private var run = 0
@@ -117,10 +123,10 @@ final class Core: ObservableObject {
     /// Has macOS open the app at login, with a launch agent. macOS ties its own kind of login item to one
     /// build of an app that isn't signed with a name, and refuses the next one.
     private func startAtLogin() {
-        guard page.background != startsAtLogin else { return }
-        startsAtLogin = page.background
+        guard page.startup != startsAtLogin else { return }
+        startsAtLogin = page.startup
         try? SMAppService.mainApp.unregister()  // from before 0.14
-        guard page.background else {
+        guard page.startup else {
             try? FileManager.default.removeItem(at: Self.agent)
             loginRefused = false
             return
@@ -138,6 +144,19 @@ final class Core: ObservableObject {
         } catch { loginRefused = true }
     }
 
+    /// Says what was copied, unless the window shows it. The first time, macOS asks whether Rawzy may.
+    private func notify(_ note: String) {
+        let center = UNUserNotificationCenter.current()
+        if !asked {
+            asked = true
+            center.requestAuthorization(options: .alert) { _, _ in }
+        }
+        guard !note.isEmpty, !(NSApp.isActive && Delegate.hasWindow) else { return }
+        let content = UNMutableNotificationContent()
+        content.body = note
+        center.add(UNNotificationRequest(identifier: "synced", content: content, trigger: nil))
+    }
+
     private static let agent = URL.libraryDirectory.appending(path: "LaunchAgents/io.github.younes-mirzaie.rawphotossync.login.plist")
 
     func reply(_ text: String) {
@@ -153,7 +172,13 @@ final class Core: ObservableObject {
 
     func setBackground(_ on: Bool) {
         page.background = on
+        if !on { page.startup = false }  // the core brings it back with the other
         send(["background": on])
+    }
+
+    func setStartup(_ on: Bool) {
+        page.startup = on
+        send(["startup": on])
     }
 
     private func send<T: Encodable>(_ message: [String: T]) {
@@ -192,7 +217,7 @@ final class Core: ObservableObject {
         let old = process
         run += 1
         let run = run
-        page = Page(folder: page.folder, phones: page.phones, updates: page.updates, background: page.background, version: page.version)
+        page = Page(folder: page.folder, phones: page.phones, updates: page.updates, background: page.background, startup: page.startup, version: page.version)
         try? answers.fileHandleForWriting.close()  // it removes a half copied photo, then ends
         Task {
             await Task.detached { if old.isRunning { old.waitUntilExit() } }.value
@@ -222,7 +247,7 @@ final class Core: ObservableObject {
     private func stopped() {
         guard !page.restart else { return }
         page = Page(title: "Rawzy Companion stopped", detail: "Quit and reopen it.", state: "problem", busy: false,
-                    folder: page.folder, phones: page.phones, updates: page.updates, background: page.background, version: page.version)
+                    folder: page.folder, phones: page.phones, updates: page.updates, background: page.background, startup: page.startup, version: page.version)
     }
 
     /// The app's own place. macOS runs a downloaded app from a hidden copy until it is allowed or

@@ -142,3 +142,23 @@ func TestButtonWakesPhone(t *testing.T) {
 		t.Fatal(n, rings.Load())
 	}
 }
+
+func TestStartupFollowsBackground(t *testing.T) {
+	c := &config{}
+	for _, want := range []struct{ background, no, startup bool }{{false, false, false}, {true, false, true}, {true, true, false}, {false, true, false}} {
+		c.Background, c.NoStartup = want.background, want.no
+		if _, _, _, startup := c.shown(); startup != want.startup {
+			t.Error(want, startup)
+		}
+	}
+}
+
+func TestNoteShowsOnce(t *testing.T) {
+	var got []string
+	s := &screen{cfg: &config{}, show: func(v view) { got = append(got, v.Note) }, note: "3 items synced"}
+	s.again()
+	s.again()
+	if len(got) != 2 || got[0] != "3 items synced" || got[1] != "" {
+		t.Errorf("%q", got)
+	}
+}

@@ -41,6 +41,8 @@ type view struct {
 	Phones     []phoneRow `json:"phones"`     // the linked ones
 	Updates    bool       `json:"updates"`    // it updates itself
 	Background bool       `json:"background"` // it keeps running and syncs by itself
+	Startup    bool       `json:"startup"`    // the window has the system open it at login
+	Note       string     `json:"note"`       // a notification to show, once
 	Direct     bool       `json:"direct"`     // the window should look for direct links to phones
 	Bells      []string   `json:"bells"`      // Bluetooth services to offer (bell.go)
 	Ring       []string   `json:"ring"`       // those of them to ring now
@@ -51,6 +53,8 @@ type view struct {
 type screen struct {
 	cfg              *config
 	refused, refusal string // the phone whose folder could not be changed, and why
+	note             string // for the next view: what a sync in the background copied
+	unsaid           int    // copied in the background, before the phone went away in the middle
 	notice           string // something to say once the photos are copied
 	show             func(view)
 	answers          chan string   // holds one, so that nothing else has to wait until it is taken
@@ -92,7 +96,8 @@ func (s *screen) put(v view) {
 func (s *screen) again() {
 	v := s.last
 	v.Version, v.Direct, v.Bells, v.Ring = version, s.direct, s.cfg.bells(), s.ringing
-	v.Phones, v.Updates, v.Background = s.cfg.shown()
+	v.Phones, v.Updates, v.Background, v.Startup = s.cfg.shown()
+	v.Note, s.note = s.note, ""
 	switch len(v.Phones) {
 	case 0:
 		v.Folder = s.cfg.base
@@ -204,11 +209,12 @@ func main() {
 		in := bufio.NewScanner(os.Stdin)
 		for in.Scan() {
 			var m struct {
-				Text                string
-				Place               string // the folder chosen for a new phone
-				Direct              string // the address of a direct link
-				Bell, Says          string // a Bluetooth service, and what there is to say about it (bell.go)
-				Updates, Background *bool  // a setting that was changed
+				Text       string
+				Place      string // the folder chosen for a new phone
+				Direct     string // the address of a direct link
+				Bell, Says string // a Bluetooth service, and what there is to say about it (bell.go)
+				// a setting that was changed
+				Updates, Background, Startup *bool
 			}
 			if json.Unmarshal(in.Bytes(), &m) != nil {
 				continue
@@ -224,6 +230,8 @@ func main() {
 				}
 			} else if m.Updates != nil {
 				cfg.change(func() { cfg.NoUpdates = !*m.Updates })
+			} else if m.Startup != nil {
+				cfg.change(func() { cfg.NoStartup = !*m.Startup })
 			} else if m.Background != nil {
 				cfg.change(func() { cfg.Background = *m.Background })
 				select {
@@ -275,7 +283,7 @@ func main() {
 
 // update doesn't return when there was an update: the window starts the new version.
 func (s *screen) update(app string) {
-	if _, on, _ := s.cfg.shown(); on && update(app, s) {
+	if _, on, _, _ := s.cfg.shown(); on && update(app, s) {
 		s.put(view{Title: "Updated", Busy: true, Progress: -1, Restart: true})
 		select {}
 	}

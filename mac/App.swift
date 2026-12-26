@@ -269,14 +269,23 @@ struct Options: View {
                 Toggle("Automatic updates", isOn: Binding(get: { page.updates }, set: { core.setUpdates($0) })).tint(.rawzy)
                 Toggle(isOn: Binding(get: { page.background }, set: { core.setBackground($0) })) {
                     Text("Background sync")
-                    if core.loginRefused {
-                        Text("Allow it in System Settings, General, Login Items.")
-                    }
                     if bell.refused {
-                        Text("Allow Bluetooth in System Settings, Privacy & Security.")
+                        Text("Less reliable without Bluetooth. Allow it in System Settings, Privacy & Security.")
+                    } else if bell.off {
+                        Text("Less reliable without Bluetooth.")
                     }
                 }
                 .tint(.rawzy)
+                Toggle(isOn: Binding(get: { page.startup }, set: { core.setStartup($0) })) {
+                    Text("Open at login")
+                    if core.loginRefused {
+                        Text("Allow it in System Settings, General, Login Items.")
+                    } else {
+                        Text("For best results, turn both on, and Background Sync on the iPhone.")
+                    }
+                }
+                .tint(.rawzy)
+                .disabled(!page.background)
             } footer: {
                 HStack {
                     Text(page.version.isEmpty ? "" : "Version \(page.version)")

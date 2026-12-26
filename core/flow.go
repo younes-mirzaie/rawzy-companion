@@ -204,6 +204,11 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 		}
 	}
 	s.ring(nil)
+	if asked {
+		s.unsaid = 0 // it is on the screen
+	} else if s.unsaid += copied; s.unsaid > 0 && len(synced) > 0 {
+		s.note, s.unsaid = count(s.unsaid)+" synced", 0
+	}
 	if len(synced) == 0 {
 		return s.rest()
 	}

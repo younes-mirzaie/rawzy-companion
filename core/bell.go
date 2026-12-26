@@ -14,9 +14,10 @@ import (
 )
 
 // An iPhone suspends Rawzy soon after it leaves the screen, and then nothing on the network reaches
-// it. Bluetooth still does: the window (../mac/Bell.swift) offers a Bluetooth service for each phone,
-// the bell, and the phone stays connected to it. Ringing it wakes Rawzy on the phone, and keeps it
-// awake while it rings. Only that goes over Bluetooth; the photos go over Wi-Fi as always.
+// it. Bluetooth still does: the window (../mac/Bell.swift, ../windows/Bell.cs) offers a Bluetooth
+// service for each phone, the bell, and the phone stays connected to it. Ringing it wakes Rawzy on the
+// phone, and keeps it awake while it rings. Only that goes over Bluetooth; the photos go over Wi-Fi as
+// always.
 type bells struct {
 	mu     sync.Mutex
 	near   map[string]bool // the phones that hear theirs, by key

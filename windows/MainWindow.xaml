@@ -107,6 +107,12 @@
                     <TextBlock Grid.Column="1" Text="Background sync" VerticalAlignment="Center" />
                     <ToggleSwitch x:Name="InBackground" Grid.Column="2" MinWidth="0" Toggled="InBackground_Toggled" AutomationProperties.Name="Background sync" />
                 </Grid>
+                <Grid Style="{StaticResource Card}" ColumnDefinitions="Auto,*,Auto">
+                    <FontIcon Glyph="&#xE7E8;" FontSize="20" AutomationProperties.AccessibilityView="Raw" />
+                    <TextBlock Grid.Column="1" Text="Run at startup" VerticalAlignment="Center" />
+                    <ToggleSwitch x:Name="AtStartup" Grid.Column="2" MinWidth="0" Toggled="AtStartup_Toggled" AutomationProperties.Name="Run at startup" />
+                </Grid>
+                <TextBlock x:Name="Tip" Style="{StaticResource Note}" TextWrapping="Wrap" Margin="0,4,0,0" />
                 <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="8" Margin="0,8,0,0">
                     <TextBlock x:Name="VersionText" VerticalAlignment="Center" Style="{StaticResource Note}" />
                     <HyperlinkButton Grid.Column="1" Content="Source code (MPL 2.0)" FontSize="12" Padding="4,2"

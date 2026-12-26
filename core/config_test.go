@@ -18,7 +18,7 @@ func TestSettingsAreKept(t *testing.T) {
 		t.Setenv(v, home)
 	}
 	c := loadConfig()
-	if phones, updates, _ := c.shown(); len(phones) != 0 || !updates {
+	if phones, updates, _, _ := c.shown(); len(phones) != 0 || !updates {
 		t.Fatalf("new settings show %v, %v", phones, updates)
 	}
 	if err := c.change(func() {
@@ -26,11 +26,11 @@ func TestSettingsAreKept(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if phones, updates, _ := loadConfig().shown(); len(phones) != 1 || phones[0].Name != "Lumia" || updates {
+	if phones, updates, _, _ := loadConfig().shown(); len(phones) != 1 || phones[0].Name != "Lumia" || updates {
 		t.Fatalf("kept settings show %v, %v", phones, updates)
 	}
 	c.forget(linked{Key: "secret"}.mark())
-	if phones, updates, _ := loadConfig().shown(); len(phones) != 0 || updates {
+	if phones, updates, _, _ := loadConfig().shown(); len(phones) != 0 || updates {
 		t.Fatalf("after unlinking, the settings show %v, %v", phones, updates)
 	}
 }
@@ -101,7 +101,7 @@ func TestLinkedBeforeEncryption(t *testing.T) {
 	os.WriteFile(path, []byte(`{"phones":[{"address":"192.168.1.20:8096","token":"a","name":"Lumia"},
 		{"address":"192.168.1.30:8096","token":"b","name":"iPhone 13","called":"Mine","folder":"iPhone"}],"background":true}`), 0o600)
 	c := loadConfig()
-	rows, _, _ := c.shown()
+	rows, _, _, _ := c.shown()
 	if len(c.phones()) != 0 || c.watching() || !c.outdated() || len(rows) != 2 || rows[0].ID == rows[1].ID {
 		t.Fatal(c.phones(), rows)
 	}
