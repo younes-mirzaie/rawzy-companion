@@ -24,6 +24,10 @@ import (
 // ended the connection, which it does every half minute because Windows allows it no more
 var lookAgain, syncAgain, goOn = 30 * time.Second, 5 * time.Minute, 5 * time.Second
 
+// onTheWall is now by the clock on the wall. The other clock, which Go compares times by when it can,
+// stands still while a Mac sleeps.
+func onTheWall() time.Time { return time.Now().Round(0) }
+
 // run syncs because the person asked, and shows what is wrong. It returns whether they ask again.
 func (s *screen) run() (again bool) {
 	if p := s.caller; p != nil {
@@ -50,7 +54,7 @@ func (s *screen) watch() (asked bool) {
 		for _, l := range s.cfg.phones() {
 			if !time.Now().Before(s.due[l.Key]) {
 				now = append(now, l)
-				s.due[l.Key] = time.Now().Add(lookAgain)
+				s.due[l.Key] = onTheWall().Add(lookAgain)
 				if last, ok := s.rung[l.Key]; !ok || time.Since(last) > ringEvery {
 					asleep = append(asleep, l)
 				}
@@ -79,7 +83,7 @@ func (s *screen) rest() (asked bool) {
 	if v.Title == "" || time.Since(s.resultAt) > syncAgain {
 		v = s.waiting()
 	}
-	next := time.Now().Add(syncAgain)
+	next := time.Now().Add(min(syncAgain, time.Minute)) // soon after this computer slept, too
 	for _, l := range s.cfg.phones() {
 		if d := s.due[l.Key]; d.Before(next) {
 			next = d
@@ -172,7 +176,7 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 		synced[l.Key] = true
 		t, c, err := s.copyFrom(p, l, several)
 		total, copied = total+t, copied+c
-		s.due[l.Key] = time.Now().Add(syncAgain)
+		s.due[l.Key] = onTheWall().Add(syncAgain)
 		var out *leftOut
 		if errors.As(err, &out) {
 			s.synced = time.Now()
@@ -183,8 +187,8 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 		case err == nil:
 			s.synced = time.Now()
 		case phoneLeft(err) && s.cfg.watching():
-			s.due[l.Key] = time.Now().Add(goOn)
-			s.rung[l.Key] = time.Now().Add(ringAgain - ringEvery)
+			s.due[l.Key] = onTheWall().Add(goOn)
+			s.rung[l.Key] = onTheWall().Add(ringAgain - ringEvery)
 			delete(synced, l.Key)
 			s.result = view{}
 		case several:

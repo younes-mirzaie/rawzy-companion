@@ -108,7 +108,7 @@ func (s *screen) ring(phones []linked) (heard []string) {
 	for _, l := range phones {
 		if l.Bell && s.bells.hears(l.Key) {
 			heard, ringing = append(heard, l.Key), append(ringing, l.bell())
-			s.rung[l.Key] = time.Now()
+			s.rung[l.Key] = onTheWall()
 		}
 	}
 	if !slices.Equal(ringing, s.ringing) {
