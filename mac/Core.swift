@@ -64,7 +64,7 @@ final class Core: ObservableObject {
     /// What macOS was told, and whether that was about copying.
     private var activity: (any NSObjectProtocol)?
     private var isCopying: Bool?
-    private var checkedLogin = false
+    private var startsAtLogin: Bool?
     private var process = Process()
     private var answers = Pipe()
     private var run = 0
@@ -114,21 +114,31 @@ final class Core: ObservableObject {
                                                          reason: copying ? "Copying photos" : "Waiting for the phone")
     }
 
-    /// Once, because macOS loses track of an app that got a new name or place. When the person turned it
-    /// off in System Settings, it stays off.
+    /// Has macOS open the app at login, with a launch agent. macOS ties its own kind of login item to one
+    /// build of an app that isn't signed with a name, and refuses the next one.
     private func startAtLogin() {
-        guard !checkedLogin else { return }
-        checkedLogin = true
-        guard page.background else { return }
-        let login = SMAppService.mainApp
-        if login.status != .enabled && login.status != .requiresApproval { try? login.register() }
-        if login.status == .notFound || login.status == .notRegistered {
-            // macOS still has an entry of an older build, whose signature is another one
-            try? login.unregister()
-            try? login.register()
+        guard page.background != startsAtLogin else { return }
+        startsAtLogin = page.background
+        try? SMAppService.mainApp.unregister()  // from before 0.14
+        guard page.background else {
+            try? FileManager.default.removeItem(at: Self.agent)
+            loginRefused = false
+            return
         }
-        loginRefused = login.status != .enabled
+        let job: [String: Any] = ["Label": Self.agent.deletingPathExtension().lastPathComponent, "RunAtLoad": true, "LimitLoadToSessionType": "Aqua",
+                                  "ProgramArguments": ["/usr/bin/open", "-g", "-a", app.path, "--args", "--background"]]
+        do {
+            let data = try PropertyListSerialization.data(fromPropertyList: job, format: .xml, options: 0)
+            if (try? Data(contentsOf: Self.agent)) != data {
+                try FileManager.default.createDirectory(at: Self.agent.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: Self.agent, options: .atomic)
+            }
+            // when the person turned it off in System Settings
+            loginRefused = SMAppService.statusForLegacyPlist(at: Self.agent) == .requiresApproval
+        } catch { loginRefused = true }
     }
+
+    private static let agent = URL.libraryDirectory.appending(path: "LaunchAgents/io.github.younes-mirzaie.rawphotossync.login.plist")
 
     func reply(_ text: String) {
         guard !page.button.isEmpty else { return }
@@ -144,10 +154,6 @@ final class Core: ObservableObject {
     func setBackground(_ on: Bool) {
         page.background = on
         send(["background": on])
-        do {
-            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-            loginRefused = false
-        } catch { loginRefused = on }
     }
 
     private func send<T: Encodable>(_ message: [String: T]) {
