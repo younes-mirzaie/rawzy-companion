@@ -123,7 +123,18 @@ func TestButtonWakesPhone(t *testing.T) {
 	if !<-ended || rings.Load() != 0 {
 		t.Fatal("the button did nothing")
 	}
-	go s.run()
+	left := make(chan struct{})
+	go func() { s.run(); close(left) }()
+	defer func() { // it waits for the next press, and must not run into another test
+		for {
+			select {
+			case s.answers <- "":
+			case <-left:
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
 	for i := 0; i < 100 && len(names(t, s.cfg.base)) == 0; i++ {
 		time.Sleep(20 * time.Millisecond)
 	}
