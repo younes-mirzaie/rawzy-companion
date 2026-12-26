@@ -85,11 +85,12 @@ sealed class Core
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { await Task.Delay(1000); }
     }
 
-    /// <summary>Starts the program that an update put in this one's place.</summary>
-    public static void StartUpdated(bool hidden)
+    /// <summary>Starts the program that an update put in this one's place. False when Windows doesn't let it.</summary>
+    public static bool StartUpdated(bool hidden)
     {
         var start = new ProcessStartInfo(Environment.ProcessPath!, hidden ? "--updated " + RawPhotosSync.Background.Hidden : "--updated");
         start.Environment.Remove(App.RuntimeFolder);   // the new version unpacks into another one
-        Process.Start(start);
+        try { return Process.Start(start) != null; }
+        catch (System.ComponentModel.Win32Exception) { return false; }   // a virus scanner may hold it
     }
 }

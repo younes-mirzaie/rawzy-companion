@@ -50,7 +50,7 @@ type screen struct {
 	refused, refusal string // the phone whose folder could not be changed, and why
 	notice           string // something to say once the photos are copied
 	show             func(view)
-	answers          chan string
+	answers          chan string   // holds one, so that nothing else has to wait until it is taken
 	caller           *phone        // its sync button ended the last wait
 	places           chan string   // a folder chosen for a new phone
 	changed          chan struct{} // holds one when a setting changed that a wait should end for
@@ -70,6 +70,10 @@ type screen struct {
 }
 
 func (s *screen) put(v view) {
+	select {
+	case <-s.answers: // for the view before this one
+	default:
+	}
 	v.Version, v.Direct = version, s.direct
 	v.Phones, v.Updates, v.Background = s.cfg.shown()
 	switch len(v.Phones) {
@@ -134,6 +138,9 @@ func main() {
 	out := json.NewEncoder(os.Stdout)
 	cfg := loadConfig()
 	cfg.base = photoFolder(*app, cfg)
+	if len(cfg.Phones) > 0 {
+		cfg.change(func() {}) // keys from before 0.13.1 aren't protected yet
+	}
 	refusal := ""
 	if *chosen != "" && *phone != "" {
 		if user := cfg.setFolder(*phone, *chosen); user != "" {
@@ -146,7 +153,7 @@ func main() {
 	if *unlink != "" {
 		cfg.forget(*unlink)
 	}
-	s := &screen{cfg: cfg, refused: *phone, refusal: refusal, show: func(v view) { out.Encode(v) }, answers: make(chan string), places: make(chan string, 1), changed: make(chan struct{}, 1), links: directLinks{came: make(chan struct{}, 1)}, checked: time.Now().Round(0), due: map[string]time.Time{}}
+	s := &screen{cfg: cfg, refused: *phone, refusal: refusal, show: func(v view) { out.Encode(v) }, answers: make(chan string, 1), places: make(chan string, 1), changed: make(chan struct{}, 1), links: directLinks{came: make(chan struct{}, 1)}, checked: time.Now().Round(0), due: map[string]time.Time{}}
 	go func() {
 		in := bufio.NewScanner(os.Stdin)
 		for in.Scan() {
@@ -175,7 +182,10 @@ func main() {
 				default:
 				}
 			} else {
-				s.answers <- m.Text
+				select {
+				case s.answers <- m.Text:
+				default: // the button was pressed already
+				}
 			}
 		}
 		// the window is gone; a drive that hangs doesn't keep this running

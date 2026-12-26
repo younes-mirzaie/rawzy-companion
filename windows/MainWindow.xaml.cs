@@ -131,13 +131,17 @@ public sealed partial class MainWindow : Window
         if (_view.Restart) return;
         v ??= new View("Rawzy Companion stopped", "Quit and reopen it.", State: "problem", Folder: _view.Folder, Phones: _view.Phones, Updates: _view.Updates, Background: _view.Background, Version: _view.Version);
         bool newQuestion = v.Ask != "" && v.Ask != _view.Ask;
-        _view = v;
         if (v.Restart)
         {
-            Core.StartUpdated(_hidden);
-            Quit();
-            return;
+            _view = v;
+            if (Core.StartUpdated(_hidden))
+            {
+                Quit();
+                return;
+            }
+            v = v with { Detail = "Quit and reopen it.", Busy = false, State = "done" };
         }
+        _view = v;
         if (Heading.Text != v.Title) Heading.Text = v.Title;
         Detail.Text = v.Detail;
         Detail.Visibility = Seen(v.Detail != "");

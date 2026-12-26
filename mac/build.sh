@@ -22,12 +22,13 @@ done
 lipo -create "$work"/core-* -output "$app/Contents/MacOS/sync-core"
 lipo -create "$work"/app-* -output "$app/Contents/MacOS/Rawzy"
 sed "s/>VERSION</>$version</" Info.plist > "$app/Contents/Info.plist"
-cp icon.icns "$app/Contents/Resources/"
+cp icon.icns ../LICENSE ../THIRD-PARTY.md "$app/Contents/Resources/"
 xcrun actool Assets.xcassets --compile "$app/Contents/Resources" --platform macosx --minimum-deployment-target 13.0 \
   --accent-color AccentColor --output-partial-info-plist "$work/assets.plist" > /dev/null
-# no Apple developer account: signed without a name, which Apple silicon needs to run it at all
-codesign --force --sign - "$app/Contents/MacOS/sync-core"
-codesign --force --sign - "$app"
+# no Apple developer account: signed without a name, which Apple silicon needs to run it at all.
+# The hardened runtime keeps other programs from loading code into it.
+codesign --force --options runtime --sign - "$app/Contents/MacOS/sync-core"
+codesign --force --options runtime --sign - "$app"
 codesign --verify --deep --strict "$app"
 ditto -c -k --norsrc --noextattr --keepParent "$app" "$out/Rawzy-Mac.zip"
 ls -l "$out"

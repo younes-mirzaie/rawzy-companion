@@ -65,15 +65,49 @@ func TestAddsOnlyWhatIsMissing(t *testing.T) {
 }
 
 func TestBrokenCopyLeavesNothing(t *testing.T) {
-	for _, short := range []bool{true, false} {
-		dir := t.TempDir()
-		size := int64(10)
-		if _, err := syncTo(dir, fakePhone(t, short), []photo{{ID: "1", Name: "a.dng", Size: size}}, nil, func(progress) {}); !errors.Is(err, errStopped) {
-			t.Fatal(err)
+	dir := t.TempDir()
+	if _, err := syncTo(dir, fakePhone(t, true), []photo{{ID: "1", Name: "a.dng", Size: 10}}, nil, func(progress) {}); !errors.Is(err, errStopped) {
+		t.Fatal(err)
+	}
+	if n := names(t, dir); len(n) != 0 {
+		t.Fatal(n)
+	}
+}
+
+// A photo that can't be copied doesn't hold up the others, and a wrong size in the list doesn't matter.
+func TestOneBadPhoto(t *testing.T) {
+	s := newPhone(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/raw/unreadable":
+			http.Error(w, "Couldn't read it.", http.StatusInternalServerError)
+		case "/raw/gone":
+			http.NotFound(w, r)
+		default:
+			fmt.Fprint(w, "12345")
 		}
-		if n := names(t, dir); len(n) != 0 {
-			t.Fatal(n)
-		}
+	})
+	defer s.Close()
+	dir, no := t.TempDir(), false
+	l := []photo{{ID: "unreadable", Name: "a.dng", Size: 5}, {ID: "gone", Name: "b.dng", Size: 5}, {ID: "1", Name: "smaller.dng", Size: 4},
+		{ID: "2", Name: "larger.dng", Size: 6}, {ID: "3", Name: "same.dng", Size: 5, Copied: &no}, {ID: "4", Name: "SAME.dng", Size: 5, Copied: &no}, {ID: "5", Name: "last.dng", Size: 5}}
+	n, err := syncTo(dir, &phone{base: s.URL, key: mine}, l, nil, func(progress) {})
+	var out *leftOut
+	if n != 4 || !errors.As(err, &out) || out.n != 2 || stops(err) {
+		t.Fatal(n, err)
+	}
+	if n := names(t, dir); fmt.Sprint(n) != "[larger.dng last.dng same.dng smaller.dng]" {
+		t.Fatal(n)
+	}
+}
+
+// Without its folder, a sync ends at once.
+func TestFolderGone(t *testing.T) {
+	asked := 0
+	s := newPhone(func(w http.ResponseWriter, r *http.Request) { asked++ })
+	defer s.Close()
+	l := []photo{{ID: "1", Name: "a.dng", Size: 5}, {ID: "2", Name: "b.dng", Size: 5}}
+	if n, err := syncTo(filepath.Join(t.TempDir(), "gone"), &phone{base: s.URL, key: mine}, l, nil, func(progress) {}); n != 0 || !stops(err) || asked != 0 {
+		t.Fatal(n, err, asked)
 	}
 }
 
@@ -326,7 +360,7 @@ func TestProvesExactCopies(t *testing.T) {
 	if fmt.Sprint(proven, wrong) != "[new same] [edited]" {
 		t.Fatal(proven, wrong)
 	}
-	if n, err := syncTo(dir, &phone{base: s.URL, key: mine}, []photo{{ID: "damaged", Name: "damaged.dng", Size: 5, Copied: &no}}, nil, func(progress) {}); n != 0 || !errors.Is(err, errDiffers) {
+	if n, err := syncTo(dir, &phone{base: s.URL, key: mine}, []photo{{ID: "damaged", Name: "damaged.dng", Size: 5, Copied: &no}}, nil, func(progress) {}); n != 0 || err == nil || stops(err) {
 		t.Fatal(n, err)
 	}
 	if n := names(t, dir); len(n) != 6 {

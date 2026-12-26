@@ -107,6 +107,7 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 	phones := s.cfg.phones()
 	several := len(phones) > 1
 	var problems []string
+	partly := true // whatever went wrong was only about some of the photos
 	var total, copied int
 	synced := map[string]bool{}
 	for _, p := range there {
@@ -120,6 +121,12 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 		t, c, err := s.copyFrom(p, l, several)
 		total, copied = total+t, copied+c
 		s.due[l.Key] = time.Now().Add(syncAgain)
+		var out *leftOut
+		if errors.As(err, &out) {
+			s.synced = time.Now()
+		} else if err != nil {
+			partly = false
+		}
 		switch {
 		case err == nil:
 			s.synced = time.Now()
@@ -140,6 +147,9 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 	switch {
 	case len(problems) > 0:
 		v.Title, v.State, v.Button = "Sync stopped", "problem", "Try again"
+		if partly {
+			v.Title = "Not everything was copied"
+		}
 		if copied > 0 {
 			v.Detail = count(copied) + " copied. "
 		}
@@ -206,7 +216,7 @@ func (s *screen) copyFrom(p *phone, l linked, several bool) (total, copied int, 
 		}
 		s.put(view{
 			Title:    fmt.Sprintf("Copying %d of %d", at.index, at.count) + from,
-			Detail:   at.name + ", " + size(at.total-at.done) + " left",
+			Detail:   at.name + ", " + size(max(at.total-at.done, 0)) + " left",
 			Progress: float64(at.done) / float64(max(at.total, 1)),
 		})
 	})
@@ -224,6 +234,9 @@ func (s *screen) stopDirect() {
 
 func sentence(err error) string {
 	s := err.Error()
+	if s == "" {
+		return ""
+	}
 	return strings.ToUpper(s[:1]) + s[1:] + "."
 }
 
@@ -241,25 +254,29 @@ func localNetworkHint() string {
 func (s *screen) connect() []*phone {
 	phones := s.cfg.phones()
 	if len(phones) == 0 {
-		return []*phone{s.keep(s.link(nil, false))}
+		return []*phone{s.keep(s.link(nil, false, nil))}
 	}
+	asked := false // whether it showed the QR code already
 	for typed := ""; ; {
 		s.put(view{Title: "Finding your phone", Busy: true, Progress: -1})
 		there, stranger, err := find(typed, phones)
 		if len(there) > 0 {
 			return there
 		}
-		// the only phone doesn't know this computer any more: link it again
-		if len(phones) == 1 && (stranger != nil || errors.Is(err, errMany)) {
-			p := s.link(stranger, false)
-			s.cfg.change(func() {
-				for i := range s.cfg.Phones {
-					if s.cfg.Phones[i].Key == phones[0].Key {
-						s.cfg.Phones[i].Key = p.key
+		// The only phone may not know this computer any more: link it again. But it can also be someone
+		// else's phone, while this one is away.
+		if !asked && len(phones) == 1 && (stranger != nil || errors.Is(err, errMany)) {
+			asked = true
+			if p := s.link(stranger, true, phones); p != nil {
+				s.cfg.change(func() {
+					for i := range s.cfg.Phones {
+						if l := &s.cfg.Phones[i]; l.Key == phones[0].Key && l.Key != p.key {
+							l.Key, l.New = p.key, true
+						}
 					}
-				}
-			})
-			return []*phone{s.keep(p)}
+				})
+				return []*phone{s.keep(p)}
+			}
 		}
 		v := view{Title: "Phone not found", State: "phone", Button: "Look again", Ask: "Phone address", Hint: "192.168.1.20",
 			Detail: nowhere + localNetworkHint()}
@@ -303,6 +320,9 @@ func (s *screen) confirm(mark string) {
 			return
 		}
 		v.Answer, v.Place = phones[i].Name, s.cfg.folder(phones[i])
+		if phones[i].Called != "" {
+			v.Answer = phones[i].Called
+		}
 		s.put(v)
 		select {
 		case folder := <-s.places:
@@ -319,7 +339,7 @@ func (s *screen) confirm(mark string) {
 
 // linkAnother links one more phone, unless the person cancels. It returns true, to sync now.
 func (s *screen) linkAnother() bool {
-	if p := s.link(nil, len(s.cfg.phones()) > 0); p != nil {
+	if p := s.link(nil, len(s.cfg.phones()) > 0, nil); p != nil {
 		s.keep(p)
 	}
 	return true
@@ -328,7 +348,7 @@ func (s *screen) linkAnother() bool {
 // renew links the phones again that were linked before syncing was encrypted, until the person cancels.
 func (s *screen) renew() {
 	for s.cfg.outdated() {
-		p := s.link(nil, len(s.cfg.phones()) > 0)
+		p := s.link(nil, len(s.cfg.phones()) > 0, nil)
 		if p == nil {
 			return
 		}
@@ -340,13 +360,14 @@ func (s *screen) renew() {
 var lookEvery = 3 * time.Second
 
 // link shows a QR code with a new key and waits until a phone knows that key, because it scanned the
-// code. The person can cancel another phone, after the first, and then it returns nil.
-func (s *screen) link(near *phone, another bool) *phone {
+// code. One of the missing phones that comes back counts too. When the person can cancel, which is not
+// for the very first phone, it returns nil then.
+func (s *screen) link(near *phone, cancel bool, missing []linked) *phone {
 	k := make([]byte, keySize)
 	rand.Read(k)
 	key := hex.EncodeToString(k)
 	v := view{Title: "Scan with Rawzy on your phone"}
-	if another {
+	if cancel {
 		v.Button = "Cancel"
 	}
 	if s.cfg.outdated() {
@@ -355,26 +376,27 @@ func (s *screen) link(near *phone, another bool) *phone {
 	if c, err := qr.Encode("rawzy:link?key="+key+"&name="+url.PathEscape(deviceName()), qr.M); err == nil {
 		v.QR = c.PNG()
 	}
+	wanted := append([]string{key}, keys(missing)...)
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
-	seen := make(chan []*phone)
+	seen, pause := make(chan []*phone), lookEvery
 	go func() {
 		for {
-			l := scan(neighbors(), defaultPort, []string{key}, 2*time.Second)
+			l := scan(neighbors(), defaultPort, wanted, 2*time.Second)
 			select {
 			case seen <- l:
 			case <-ctx.Done():
 				return
 			}
 			select {
-			case <-time.After(lookEvery):
+			case <-time.After(pause):
 			case <-ctx.Done():
 				return
 			}
 		}
 	}()
 	s.put(v)
-	again := time.NewTicker(lookEvery)
+	again := time.NewTicker(pause)
 	defer again.Stop()
 	for {
 		select {
@@ -392,14 +414,14 @@ func (s *screen) link(near *phone, another bool) *phone {
 			if near == nil {
 				continue
 			}
-			c, cancel := context.WithTimeout(ctx, 5*time.Second)
-			p, err := hello(c, near.base, key)
-			cancel()
+			c, done := context.WithTimeout(ctx, 5*time.Second)
+			p, err := helloAny(c, near.base, wanted)
+			done()
 			if err == nil && p.known {
 				return p
 			}
 		case <-s.answers:
-			if another {
+			if cancel {
 				return nil
 			}
 		}

@@ -132,3 +132,53 @@ func TestPhoneAsksForSync(t *testing.T) {
 		phone.CloseClientConnections()
 	}
 }
+
+// Someone else's phone answers while the linked one is away: the QR code can be left, and goes by
+// itself when the linked phone is back.
+func TestSomeoneElsesPhone(t *testing.T) {
+	defer func(d time.Duration) { lookEvery = d }(lookEvery)
+	lookEvery = 50 * time.Millisecond
+	home := t.TempDir()
+	for _, v := range []string{"XDG_CONFIG_HOME", "AppData", "HOME"} {
+		t.Setenv(v, home)
+	}
+	other := newPhone(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, `{}`) }) // knows "mine"
+	defer other.Close()
+	near := &phone{base: other.URL}
+	for _, back := range []bool{false, true} {
+		key := theirs
+		if back {
+			key = mine
+		}
+		views := make(chan view, 1)
+		s := &screen{cfg: &config{base: t.TempDir()}, show: func(v view) { views <- v }, answers: make(chan string, 1)}
+		done := make(chan *phone, 1)
+		go func() { done <- s.link(near, true, []linked{{Key: key}}) }()
+		if v := <-views; v.QR == nil || v.Button != "Cancel" {
+			t.Fatal(v)
+		}
+		if !back {
+			s.answers <- ""
+		}
+		select {
+		case p := <-done:
+			if back != (p != nil) || back && p.key != mine {
+				t.Fatal(back, p)
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatal("still shows the QR code", back)
+		}
+	}
+}
+
+// A button pressed for one view doesn't answer the next.
+func TestLateAnswer(t *testing.T) {
+	s := &screen{cfg: &config{}, show: func(view) {}, answers: make(chan string, 1)}
+	s.answers <- "late"
+	s.put(view{Title: "Phone linked", Button: "Start syncing"})
+	select {
+	case a := <-s.answers:
+		t.Fatal(a)
+	default:
+	}
+}

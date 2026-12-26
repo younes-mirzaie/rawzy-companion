@@ -11,7 +11,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 ditto -x -k "$out/Rawzy-Mac.zip" "$work"
 python3 -m venv "$work/python"
-"$work/python/bin/pip" install -q dmgbuild==2.0.0
+"$work/python/bin/pip" install -q --only-binary :all: --require-hashes -r dmg-tools.txt
 swift dmg.swift "$work"
 rm -f "$out/Rawzy-Mac.dmg"
 "$work/python/bin/dmgbuild" -s dmg.py -D work="$work" "Rawzy Companion" "$out/Rawzy-Mac.dmg"

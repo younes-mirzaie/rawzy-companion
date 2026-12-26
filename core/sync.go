@@ -43,12 +43,39 @@ type progress struct {
 // differs has the photos whose file here isn't the same any more, usually because it was edited.
 var differs = map[string]bool{}
 
-// syncTo copies every photo whose name isn't in the folder yet and returns how many it copied. A
+// leftOut says that some photos couldn't be copied although the others were.
+type leftOut struct {
+	n   int
+	why error // for the first of them
+}
+
+func (l *leftOut) Error() string {
+	return count(l.n) + " couldn't be copied: " + l.why.Error()
+}
+
+// driveError is about the folder here, so no other photo can be saved either.
+type driveError struct{ error }
+
+// stops is whether err stops a sync. Otherwise it is about one photo alone.
+func stops(err error) bool {
+	var drive driveError
+	return phoneLeft(err) || errors.Is(err, errPair) || errors.Is(err, errOther) || errors.As(err, &drive)
+}
+
+// syncTo copies every photo whose name isn't in the folder yet and returns how many it copied. One
+// that can't be copied doesn't hold up the others; the error is a leftOut then. A
 // file that is there stays as it is whatever its size, because photo editors write their changes
 // into DNG files. A phone that clears copied photos is then told which ones are here exactly. When there
 // is much to copy, faster, if there is one, may move the phone to a direct link.
 func syncTo(folder string, p *phone, photos []photo, faster func(wait time.Duration) bool, show func(progress)) (int, error) {
 	var todo, unproven []photo
+	out := &leftOut{}
+	leave := func(why error) {
+		if out.n++; out.why == nil {
+			out.why = why
+		}
+	}
+	names := map[string]bool{}
 	at := progress{}
 	for _, ph := range photos {
 		if !safeName(ph.Name) {
@@ -62,10 +89,18 @@ func syncTo(folder string, p *phone, photos []photo, faster func(wait time.Durat
 		} else if !os.IsNotExist(err) {
 			return 0, errors.New("can't read the photo folder. Choose another in Settings")
 		}
+		// a second one would replace the first, which the phone may have cleared by then
+		if name := strings.ToLower(ph.Name); names[name] {
+			leave(errors.New("two are called " + ph.Name))
+			continue
+		} else {
+			names[name] = true
+		}
 		todo = append(todo, ph)
 		at.total += ph.Size
 	}
 	at.count = len(todo)
+	copied := 0
 	last, tried := time.Time{}, time.Time{}
 	for i, ph := range todo {
 		if faster != nil && p.wifi == "" && at.total-at.done > worthDirect && time.Since(tried) > time.Minute {
@@ -84,14 +119,27 @@ func syncTo(folder string, p *phone, photos []photo, faster func(wait time.Durat
 				}
 			})
 		})
-		if err == nil && ph.Copied != nil {
-			to := filepath.Join(folder, ph.Name)
-			if err = p.orWifi(func() error { return p.prove(ph, to) }); errors.Is(err, errDiffers) {
-				os.Remove(to) // made a moment ago and damaged; the next sync copies it again
+		if err == nil {
+			copied++
+			if ph.Copied != nil {
+				to := filepath.Join(folder, ph.Name)
+				if err = p.orWifi(func() error { return p.prove(ph, to) }); errors.Is(err, errDiffers) {
+					os.Remove(to) // made a moment ago and damaged; the next sync copies it again
+					copied--
+				} else if err != nil && !stops(err) {
+					err = nil // the copy is good, and the photo stays on the phone
+				}
 			}
 		}
 		if err != nil {
-			return i, err
+			if stops(err) {
+				return copied, err
+			}
+			at.done = before
+			at.total -= ph.Size
+			if !errors.Is(err, errGone) { // deleted since the phone made its list
+				leave(err)
+			}
 		}
 	}
 	for i, ph := range unproven {
@@ -99,11 +147,14 @@ func syncTo(folder string, p *phone, photos []photo, faster func(wait time.Durat
 		err := p.orWifi(func() error { return p.prove(ph, filepath.Join(folder, ph.Name)) })
 		if errors.Is(err, errDiffers) {
 			differs[ph.ID] = true
-		} else if phoneLeft(err) || errors.Is(err, errPair) {
-			return len(todo), err
+		} else if err != nil && stops(err) {
+			return copied, err
 		} // anything else is about this photo alone, which then stays on the phone
 	}
-	return len(todo), nil
+	if out.n > 0 {
+		return copied, out
+	}
+	return copied, nil
 }
 
 // closing ends when the window closes; copying is held while a .part file is being written, so that
@@ -126,9 +177,9 @@ func removeUnfinished() {
 func copyOne(folder string, p *phone, ph photo, step func(int)) error {
 	cantWrite := func(err error) error {
 		if os.IsPermission(err) {
-			return errors.New("can't save to the photo folder. Choose another in Settings")
+			return driveError{errors.New("can't save to the photo folder. Choose another in Settings")}
 		}
-		return errors.New("couldn't save " + ph.Name + ". The drive may be full")
+		return driveError{errors.New("couldn't save " + ph.Name + ". The drive may be full")}
 	}
 	copying.Lock()
 	defer copying.Unlock()
@@ -142,6 +193,9 @@ func copyOne(folder string, p *phone, ph photo, step func(int)) error {
 	}
 	f, err := os.OpenFile(part, how, 0o666)
 	if err != nil {
+		if i, e := os.Stat(folder); e == nil && i.IsDir() && !os.IsPermission(err) {
+			return errors.New("this computer can't save the name " + ph.Name)
+		}
 		return cantWrite(err)
 	}
 	tag, err = p.copyTo(f, ph, tag, step)
