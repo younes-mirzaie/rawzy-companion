@@ -141,7 +141,7 @@ struct Content: View {
     private func questions(_ page: Page) -> some View {
         Form {
             Section {
-                TextField(page.ask, text: $answer, prompt: Text(page.hint).foregroundColor(Color(nsColor: .placeholderTextColor))).focused($typing)
+                TextField(page.ask, text: $answer, prompt: Text(page.hint)).focused($typing)
                 if !page.place.isEmpty {
                     Row(name: "Photo folder", value: page.place) {
                         Button("Change…") { core.choosePlace() }.accessibilityLabel("Change the photo folder")
