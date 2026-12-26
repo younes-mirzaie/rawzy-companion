@@ -13,7 +13,6 @@ import (
 	"encoding/json"
 	"flag"
 	"os"
-	"strings"
 	"sync"
 	"time"
 )
@@ -121,10 +120,9 @@ func (s *screen) again() {
 	s.show(v)
 }
 
-// wait shows a view until the button is pressed; the answer is what was typed, if there was a text
-// box. The sync button on a phone counts too, and makes it the caller. In the background it waits no
+// wait shows a view until the button is pressed. The sync button on a phone counts too, and makes it the caller. In the background it waits no
 // longer than d. It also ends when the setting for that changes.
-func (s *screen) wait(v view, d time.Duration) (answer string, pressed bool) {
+func (s *screen) wait(v view, d time.Duration) (pressed bool) {
 	if l := s.last; l.Title != v.Title || l.Detail != v.Detail || l.Button != v.Button || l.Busy {
 		s.put(v)
 	}
@@ -138,13 +136,13 @@ func (s *screen) wait(v view, d time.Duration) (answer string, pressed bool) {
 	for {
 		select {
 		case s.caller = <-called:
-			return "", true
-		case a := <-s.answers:
+			return true
+		case <-s.answers:
 			s.last = view{} // the window took the button away
-			return strings.TrimSpace(a), true
+			return true
 		case s.there = <-s.looking:
 			s.looking = nil
-			return "", false
+			return false
 		case <-s.bells.came:
 			pushed := s.bells.take()
 			if later == nil && !pushed.called {
@@ -163,11 +161,11 @@ func (s *screen) wait(v view, d time.Duration) (answer string, pressed bool) {
 				continue
 			}
 			s.looking = nil // it began before the phone was there
-			return "", false
+			return false
 		case <-later:
-			return "", false
+			return false
 		case <-s.changed:
-			return "", false
+			return false
 		}
 	}
 }
@@ -266,7 +264,6 @@ func main() {
 			s.confirm(l.mark())
 		}
 	}
-	s.renew()
 	for asked := *link && s.linkAnother(); ; {
 		// the new version syncs when it starts; a phone that called wants its list asked for right away
 		if s.caller == nil && time.Since(s.checked) > lookForUpdate {

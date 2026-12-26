@@ -102,15 +102,15 @@ func TestLinkedBeforeEncryption(t *testing.T) {
 		{"address":"192.168.1.30:8096","token":"b","name":"iPhone 13","called":"Mine","folder":"iPhone"}],"background":true}`), 0o600)
 	c := loadConfig()
 	rows, _, _, _ := c.shown()
-	if len(c.phones()) != 0 || c.watching() || !c.outdated() || len(rows) != 2 || rows[0].ID == rows[1].ID {
+	if len(c.phones()) != 0 || c.watching() || len(rows) != 2 || rows[0].ID == rows[1].ID {
 		t.Fatal(c.phones(), rows)
 	}
 	c.remember(&phone{base: "http://192.168.1.99:8096", key: "new", name: "iPhone 13"})
-	if p := c.phones(); len(p) != 1 || p[0].name() != "Mine" || p[0].Folder != "iPhone" || p[0].Key != "new" || p[0].New || !c.outdated() {
+	if p := c.phones(); len(p) != 1 || p[0].name() != "Mine" || p[0].Folder != "iPhone" || p[0].Key != "new" || p[0].New {
 		t.Fatal(p)
 	}
 	c.remember(&phone{base: "http://192.168.1.20:8096", key: "new2", name: "Lumia 950"})
-	if p := loadConfig().phones(); len(p) != 2 || p[0].Name != "Lumia 950" || p[0].Folder != "" || c.outdated() {
+	if p := loadConfig().phones(); len(p) != 2 || p[0].Name != "Lumia 950" || p[0].Folder != "" {
 		t.Fatal(p)
 	}
 	if b, _ := os.ReadFile(path); strings.Contains(string(b), "token") {

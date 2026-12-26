@@ -111,7 +111,7 @@ func TestButtonWakesPhone(t *testing.T) {
 	s.hear("near", b)
 	ended := make(chan bool, 1)
 	go func() {
-		_, pressed := s.wait(view{Title: "Up to date", Button: "Sync again"}, time.Minute)
+		pressed := s.wait(view{Title: "Up to date", Button: "Sync again"}, time.Minute)
 		ended <- pressed
 	}()
 	select {

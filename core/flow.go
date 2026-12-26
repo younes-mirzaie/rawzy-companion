@@ -85,12 +85,12 @@ func (s *screen) rest() (asked bool) {
 	}
 	next := time.Now().Add(min(syncAgain, time.Minute)) // soon after this computer slept, too
 	for _, l := range s.cfg.phones() {
-		if d := s.due[l.Key]; d.Before(next) {
+		// while it still looks for phones, that ends the wait
+		if d := s.due[l.Key]; s.looking == nil && d.Before(next) {
 			next = d
 		}
 	}
-	_, asked = s.wait(v, time.Until(next))
-	return asked
+	return s.wait(v, time.Until(next))
 }
 
 func (s *screen) waiting() view {
@@ -132,8 +132,8 @@ func ago(then, now time.Time) string {
 	return then.Format("Jan 2, 2006")
 }
 
-// nearby gives those of the phones that answer. It looks through the whole network only when that is
-// another one than before, and otherwise every ten minutes, in case a phone got a new address.
+// nearby gives those of the phones that answer, also at a new address. The 950 doesn't say where it is,
+// so this looks through the whole network when that is another one than before, and every ten minutes.
 func (s *screen) nearby(phones []linked) []*phone {
 	there, missing := lastKnown(phones, 10*time.Second)
 	if len(missing) == 0 {
@@ -141,12 +141,11 @@ func (s *screen) nearby(phones []linked) []*phone {
 	}
 	s.scanning.Lock()
 	defer s.scanning.Unlock()
-	hosts := neighbors()
-	network := strings.Join(hosts, " ")
-	if network == s.scanned && time.Since(s.scannedAt) < 10*time.Minute {
-		return there
+	hosts, network := announced(time.Second), strings.Join(neighbors(), " ")
+	if network != s.scanned || time.Since(s.scannedAt) >= 10*time.Minute {
+		s.scanned, s.scannedAt = network, time.Now()
+		hosts = append(hosts, neighborsOf(missing)...)
 	}
-	s.scanned, s.scannedAt = network, time.Now()
 	for _, p := range scan(hosts, defaultPort, keys(missing), 2*time.Second) {
 		if p.known {
 			there = append(there, p)
@@ -242,8 +241,7 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 	if s.cfg.watching() {
 		return s.rest()
 	}
-	_, again = s.wait(v, syncAgain)
-	return again
+	return s.wait(v, syncAgain)
 }
 
 // copyFrom copies what is new on one phone. It returns how many photos the phone has, how many
@@ -327,20 +325,20 @@ func (s *screen) connect() []*phone {
 	if len(phones) == 0 {
 		return []*phone{s.keep(s.link(false))}
 	}
-	for typed := ""; ; {
+	for {
+		phones = s.cfg.now(phones)
 		s.put(view{Title: "Finding your phone", Busy: true, Progress: -1})
-		if waking := s.ring(phones); typed == "" && len(waking) > 0 {
+		if waking := s.ring(phones); len(waking) > 0 {
 			if there := s.reach(phones, waking); len(there) > 0 {
 				return there
 			}
 		}
-		there, stranger, err := find(typed, phones)
+		there, stranger := find(phones)
 		if len(there) > 0 {
 			return there
 		}
-		v := unfound(phones, stranger != nil, err)
-		var pressed bool
-		if typed, pressed = s.wait(v, lookAgain); !pressed {
+		v := unfound(phones, stranger)
+		if !s.wait(v, lookAgain) {
 			return nil
 		}
 		if p := s.caller; p != nil {
@@ -352,17 +350,15 @@ func (s *screen) connect() []*phone {
 
 // unfound says why the linked phones can't be reached, as far as this computer can tell. It doesn't
 // show the QR code: the phone may only be away, and what is there can be someone else's.
-func unfound(phones []linked, stranger bool, err error) view {
-	v := view{Title: "Phone not found", State: "phone", Button: "Look again", Ask: "Phone address", Hint: "192.168.1.20",
+func unfound(phones []linked, stranger bool) view {
+	v := view{Title: "Phone not found", State: "phone", Button: "Look again",
 		Detail: nowhere + localNetworkHint()}
 	if len(phones) > 1 {
 		v.Title = "No phones found"
 	}
 	switch {
-	case stranger || errors.Is(err, errMany):
+	case stranger:
 		v.State, v.Detail = "problem", "Rawzy is on a phone here that isn't linked to this computer. If it's yours, link it again in Settings."
-	case err != nil && !errors.Is(err, errUnreachable):
-		v.Title, v.State, v.Detail = "Couldn't connect", "problem", sentence(err)
 	case offline():
 		v.Title, v.State, v.Detail = "No network", "problem", noNetwork
 	}
@@ -417,17 +413,6 @@ func (s *screen) linkAnother() bool {
 	return true
 }
 
-// renew links the phones again that were linked before syncing was encrypted, until the person cancels.
-func (s *screen) renew() {
-	for s.cfg.outdated() {
-		p := s.link(len(s.cfg.phones()) > 0)
-		if p == nil {
-			return
-		}
-		s.keep(p)
-	}
-}
-
 // how often to look for the phone while the QR code shows
 var lookEvery = 3 * time.Second
 
@@ -441,9 +426,6 @@ func (s *screen) link(cancel bool) *phone {
 	if cancel {
 		v.Button = "Cancel"
 	}
-	if s.cfg.outdated() {
-		v.Detail = "Update Rawzy on the phone first."
-	}
 	if c, err := qr.Encode("rawzy:link?key="+key+"&name="+url.PathEscape(deviceName()), qr.M); err == nil {
 		v.QR = c.PNG()
 	}
@@ -452,7 +434,7 @@ func (s *screen) link(cancel bool) *phone {
 	seen, pause := make(chan []*phone), lookEvery
 	go func() {
 		for {
-			l := scan(neighbors(), defaultPort, []string{key}, 2*time.Second)
+			l := scan(places(nil), defaultPort, []string{key}, 2*time.Second)
 			select {
 			case seen <- l:
 			case <-ctx.Done():

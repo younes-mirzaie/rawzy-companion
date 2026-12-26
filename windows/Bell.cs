@@ -13,7 +13,7 @@ namespace RawPhotosSync;
 /// screen. Each linked iPhone connects to a service of its own, the bell, and stays connected; the core
 /// says when to ring (../core/bell.go). Nothing else goes over Bluetooth. Used only from the window's
 /// thread.</summary>
-/// <param name="says">Told what an iPhone does with its bell: "near", "gone" or "called".</param>
+/// <param name="says">Told what an iPhone does with its bell: "near", "gone", "called", or "at" and its address.</param>
 /// <param name="changed">Told when <see cref="Works"/> changed.</param>
 sealed class Bell(DispatcherQueue window, Action<string, string> says, Action changed)
 {
@@ -139,13 +139,16 @@ sealed class Bell(DispatcherQueue window, Action<string, string> says, Action ch
         if (clapper.Error != BluetoothError.Success) return false;
         var hung = new Hung(made.ServiceProvider, clapper.Characteristic);
         hung.Clapper.SubscribedClientsChanged += (c, _) => window.TryEnqueue(() => Listeners(bell, hung, c.SubscribedClients.Count > 0));
-        hung.Clapper.WriteRequested += async (_, e) =>   // the sync button on the iPhone
+        hung.Clapper.WriteRequested += async (_, e) =>   // the sync button on the iPhone, a 1, or a 2 and where it is on the Wi-Fi
         {
             var deferral = e.GetDeferral();
             try
             {
-                if (await e.GetRequestAsync() is { } request && request.Option == GattWriteOption.WriteWithResponse) request.Respond();
-                window.TryEnqueue(() => says(bell, "called"));
+                if (await e.GetRequestAsync() is not { } request) return;
+                CryptographicBuffer.CopyToByteArray(request.Value, out byte[] value);
+                if (request.Option == GattWriteOption.WriteWithResponse) request.Respond();
+                string what = value is [2, ..] ? "at " + System.Text.Encoding.UTF8.GetString(value, 1, value.Length - 1) : "called";
+                window.TryEnqueue(() => says(bell, what));
             }
             catch (Exception) { }   // it left before the answer
             finally { deferral.Complete(); }

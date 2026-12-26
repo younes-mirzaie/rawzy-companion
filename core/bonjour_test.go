@@ -1,0 +1,94 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+package main
+
+import (
+	"net"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/net/dns/dnsmessage"
+)
+
+func TestAddressesInAnAnswer(t *testing.T) {
+	answer := func(service string, ips ...[4]byte) []byte {
+		m := dnsmessage.Message{Header: dnsmessage.Header{Response: true}, Answers: []dnsmessage.Resource{{
+			Header: dnsmessage.ResourceHeader{Name: dnsmessage.MustNewName(service), Class: dnsmessage.ClassINET},
+			Body:   &dnsmessage.PTRResource{PTR: dnsmessage.MustNewName("iPhone." + service)}}}}
+		for _, ip := range ips {
+			m.Additionals = append(m.Additionals, dnsmessage.Resource{
+				Header: dnsmessage.ResourceHeader{Name: dnsmessage.MustNewName("iPhone.local."), Class: dnsmessage.ClassINET},
+				Body:   &dnsmessage.AResource{A: ip}})
+		}
+		b, err := m.Pack()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	if l := addressesIn(answer(rawzyService, [4]byte{10, 1, 2, 3}, [4]byte{8, 8, 8, 8})); !slices.Equal(l, []string{"10.1.2.3"}) {
+		t.Error(l)
+	}
+	if l := addressesIn(answer("_ipp._tcp.local.", [4]byte{10, 1, 2, 3})); l != nil {
+		t.Error("another service", l)
+	}
+	if l := addressesIn([]byte("no answer")); l != nil {
+		t.Error(l)
+	}
+}
+
+// On a network too large to look through, it also looks around where the phone was last.
+func TestLooksAroundTheLastAddress(t *testing.T) {
+	_, big, _ := net.ParseCIDR("10.0.0.0/8")
+	big.IP = net.IPv4(10, 0, 0, 5)
+	l := near(big, []linked{{Address: "10.9.8.7:8096"}, {Address: "192.168.1.2:8096"}})
+	if len(l) != 253+254 || !slices.Contains(l, "10.0.0.6") || !slices.Contains(l, "10.9.8.200") || slices.Contains(l, "192.168.1.3") {
+		t.Error(len(l))
+	}
+}
+
+// What a phone says about its address over Bluetooth is tried, but only the key makes it the phone.
+func TestAddressOverBluetooth(t *testing.T) {
+	phone := newPhone(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{"bell":true}`)) })
+	defer phone.Close()
+	l := linked{Address: "127.0.0.1:1", Key: mine, Bell: true}
+	s := &screen{cfg: &config{Phones: []linked{l}}, bells: bells{came: make(chan struct{}, 1)}}
+	for _, bad := range []string{"8.8.8.8", "127.0.0.1", "example.com", ""} {
+		s.hear("at "+bad, l.bell())
+		if at := s.cfg.phones()[0].at; at != "" {
+			t.Error("took", bad)
+		}
+	}
+	s.hear("at 192.168.1.9", l.bell())
+	if at := s.cfg.phones()[0].at; at != "192.168.1.9:8096" {
+		t.Error(at)
+	}
+	s.cfg.Phones[0].at = strings.TrimPrefix(phone.URL, "http://")
+	if there, _ := lastKnown(s.cfg.phones(), time.Second); len(there) != 1 || there[0].base != phone.URL {
+		t.Error("not found", there)
+	}
+	s.cfg.Phones[0].Key = theirs
+	if there, _ := lastKnown(s.cfg.phones(), time.Second); len(there) != 0 {
+		t.Error("another phone passed for it")
+	}
+}
+
+// The same phone linked again under another address keeps its name and folder, and isn't asked about.
+func TestSamePhoneLinkedAgain(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("AppData", t.TempDir())
+	c := &config{Phones: []linked{{ID: "a", Address: "10.0.0.1:8096", Key: mine, Name: "iPhone 13", Called: "Mine", Folder: "x"}}}
+	c.remember(&phone{base: "http://10.0.0.2:8096", key: theirs, name: "iPhone 13", id: "a"})
+	if l := c.Phones; len(l) != 1 || l[0].Key != theirs || l[0].Called != "Mine" || l[0].Folder != "x" || l[0].New || l[0].Address != "10.0.0.2:8096" {
+		t.Error(l)
+	}
+	c.remember(&phone{base: "http://10.0.0.2:8096", key: mine, name: "iPhone 13", id: "b"})
+	if len(c.Phones) != 2 {
+		t.Error("took another phone for it", c.Phones)
+	}
+}

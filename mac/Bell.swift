@@ -13,7 +13,7 @@ final class Bell: NSObject, ObservableObject {
     @Published private(set) var refused = false
     /// Bluetooth is turned off, or this Mac has none.
     @Published private(set) var off = false
-    /// Told what an iPhone does with its bell: "near", "gone" or "called".
+    /// Told what an iPhone does with its bell: "near", "gone" "called", or "at" and its address.
     var says: (_ bell: String, _ what: String) -> Void = { _, _ in }
 
     private var manager: CBPeripheralManager?
@@ -124,11 +124,18 @@ extension Bell: @preconcurrency CBPeripheralManagerDelegate {
         }
     }
 
-    /// The sync button on the iPhone.
+    /// The sync button on the iPhone, a 1, or a 2 and where it is on the Wi-Fi.
     func peripheralManager(_ manager: CBPeripheralManager, didReceiveWrite requests: [CBATTRequest]) {
         guard let first = requests.first else { return }
         manager.respond(to: first, withResult: .success)
-        for bell in Set(requests.compactMap { bell(of: $0.characteristic) }) { says(bell, "called") }
+        for request in requests {
+            guard let bell = bell(of: request.characteristic), let value = request.value else { continue }
+            if value.first == 2 {
+                says(bell, "at " + String(decoding: value.dropFirst(), as: UTF8.self))
+            } else {
+                says(bell, "called")
+            }
+        }
     }
 
     private func bell(of characteristic: CBCharacteristic) -> String? {

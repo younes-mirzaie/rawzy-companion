@@ -8,7 +8,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"net"
+	"net/netip"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -65,7 +68,8 @@ func (c *config) bells() (l []string) {
 }
 
 // hear takes what the window says about a bell: "near" when its phone began to listen, "gone", or
-// "called" when the sync button on the phone was tapped.
+// "called" when the sync button on the phone was tapped. "at" and an address is where the phone is on
+// the Wi-Fi, which is only a place to look: whether it is the phone, hello tells.
 func (s *screen) hear(what, bell string) {
 	phones := s.cfg.phones()
 	i := slices.IndexFunc(phones, func(l linked) bool { return l.bell() == bell })
@@ -73,6 +77,12 @@ func (s *screen) hear(what, bell string) {
 		return
 	}
 	b, key := &s.bells, phones[i].Key
+	if at, ok := strings.CutPrefix(what, "at "); ok {
+		if ip, err := netip.ParseAddr(at); err == nil && local(ip) {
+			s.cfg.moved(key, net.JoinHostPort(at, defaultPort))
+		}
+		return
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.near == nil {
@@ -123,13 +133,14 @@ func (s *screen) ring(phones []linked) (heard []string) {
 func (s *screen) reach(phones []linked, waking []string) []*phone {
 	began, scanned := time.Now(), false
 	for {
+		phones = s.cfg.now(phones) // awake, they say where they are
 		there, missing := lastKnown(phones, 3*time.Second)
 		if !slices.ContainsFunc(missing, func(l linked) bool { return slices.Contains(waking, l.Key) }) {
 			return there
 		}
 		if !scanned && time.Since(began) > wakeUp/4 { // it may have a new address
 			scanned = true
-			for _, p := range scan(neighbors(), defaultPort, keys(missing), 2*time.Second) {
+			for _, p := range scan(places(missing), defaultPort, keys(missing), 2*time.Second) {
 				if p.known {
 					there = append(there, p)
 				}

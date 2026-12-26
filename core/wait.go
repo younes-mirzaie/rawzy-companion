@@ -26,14 +26,10 @@ func calls(ctx context.Context, phones []linked) <-chan *phone {
 }
 
 func (l linked) wait(ctx context.Context, called chan<- *phone) {
-	base, err := baseURL(l.Address)
-	if err != nil {
-		return
-	}
 	for ctx.Err() == nil {
 		began := time.Now()
 		ask, done := context.WithTimeout(ctx, knockEvery)
-		p, err := hello(ask, base, l.Key)
+		p, err := hello(ask, "http://"+l.Address, l.Key)
 		done()
 		if err == nil && p.known {
 			if !p.waits {

@@ -7,7 +7,7 @@ The apps also contain:
 |---|---|---|
 | [rsc.io/qr](https://github.com/rsc/qr) makes the QR code | both apps | BSD 3-Clause, below |
 | [flynn/noise](https://github.com/flynn/noise) encrypts syncing | both apps | BSD 3-Clause, below |
-| [Go](https://go.dev) runtime and library, with golang.org/x/crypto and x/sys | both apps | BSD 3-Clause, below |
+| [Go](https://go.dev) runtime and library, with golang.org/x/crypto, x/net and x/sys | both apps | BSD 3-Clause, below |
 | [.NET](https://github.com/dotnet/runtime) | Windows app | MIT, below |
 | [Windows App SDK](https://github.com/microsoft/WindowsAppSDK) and WinUI | Windows app | [Microsoft's license](https://www.nuget.org/packages/Microsoft.WindowsAppSDK.WinUI/2.7.2/License) |
 

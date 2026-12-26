@@ -18,7 +18,9 @@ import (
 
 // linked is one phone whose photos come here.
 type linked struct {
-	Address string    `json:"address"`          // where it was last
+	Address string    `json:"address"`      // where it was last
+	ID      string    `json:"id,omitempty"` // its own number, the same when it is linked again; empty when it doesn't say
+	at      string    // where it says it is now, over Bluetooth
 	Key     string    `json:"key"`              // from the QR code; empty when it was linked before syncing was encrypted
 	Name    string    `json:"name,omitempty"`   // what it calls itself; empty when it doesn't say
 	Called  string    `json:"called,omitempty"` // the person's own name for it
@@ -111,7 +113,10 @@ func sameFolder(a, b string) bool {
 func (c *config) known(p *phone, address string) *linked {
 	for _, same := range []func(l linked) bool{
 		func(l linked) bool { return l.Key == p.key },
-		func(l linked) bool { return l.Address == address && strings.HasPrefix(p.name, l.Name) },
+		func(l linked) bool { return l.ID != "" && l.ID == p.id },
+		func(l linked) bool {
+			return l.Address == address && strings.HasPrefix(p.name, l.Name) && (l.ID == "" || p.id == "")
+		},
 		func(l linked) bool { return l.Key == "" && strings.HasPrefix(p.name, l.Name) },
 	} {
 		if i := slices.IndexFunc(c.Phones, same); i >= 0 {
@@ -128,11 +133,14 @@ func (c *config) remember(p *phone) {
 	defer c.mu.Unlock()
 	address := strings.TrimPrefix(p.base, "http://")
 	if l := c.known(p, address); l != nil {
-		if l.Key != p.key || l.Address != address || p.name != "" && l.Name != p.name || l.Waits != p.waits || l.Bell != p.bell {
-			if l.Key != "" && l.Key != p.key {
+		if l.Key != p.key || l.Address != address || p.name != "" && l.Name != p.name || l.Waits != p.waits || l.Bell != p.bell || p.id != "" && l.ID != p.id {
+			if l.Key != "" && l.Key != p.key && (l.ID == "" || l.ID != p.id) {
 				l.New = true // the person confirms that this name and folder are for this phone
 			}
 			l.Address, l.Key, l.Waits, l.Bell = address, p.key, p.waits, p.bell
+			if p.id != "" {
+				l.ID = p.id
+			}
 			if p.name != "" {
 				l.Name = p.name
 			}
@@ -140,7 +148,7 @@ func (c *config) remember(p *phone) {
 		}
 		return
 	}
-	l := linked{Address: address, Key: p.key, Name: p.name, Waits: p.waits, Bell: p.bell, New: true}
+	l := linked{ID: p.id, Address: address, Key: p.key, Name: p.name, Waits: p.waits, Bell: p.bell, New: true}
 	if len(c.Phones) > 0 {
 		taken := func(folder string) bool {
 			return slices.ContainsFunc(c.Phones, func(o linked) bool { return sameFolder(c.folder(o), c.folder(linked{Folder: folder})) })
@@ -206,12 +214,22 @@ func (c *config) phones() []linked {
 	return slices.DeleteFunc(slices.Clone(c.Phones), func(l linked) bool { return l.Key == "" })
 }
 
-// outdated is whether a phone has to be linked again, because it was linked before syncing was
-// encrypted. It keeps its name and folder.
-func (c *config) outdated() bool {
+// now are the same phones with what is known about them by now.
+func (c *config) now(phones []linked) []linked {
+	return slices.DeleteFunc(c.phones(), func(l linked) bool {
+		return !slices.ContainsFunc(phones, func(o linked) bool { return o.Key == l.Key })
+	})
+}
+
+// moved notes where a phone says it is now. The address that it had stays until the phone was found.
+func (c *config) moved(key, address string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return slices.ContainsFunc(c.Phones, func(l linked) bool { return l.Key == "" })
+	for i := range c.Phones {
+		if c.Phones[i].Key == key {
+			c.Phones[i].at = address
+		}
+	}
 }
 
 // folderName makes a phone's name fit for a folder on every system.

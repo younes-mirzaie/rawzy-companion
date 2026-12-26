@@ -119,7 +119,7 @@ func TestPhoneAsksForSync(t *testing.T) {
 		})
 		c := &config{Phones: []linked{{Address: strings.TrimPrefix(phone.URL, "http://"), Key: mine, Waits: true}}, Background: background, base: t.TempDir()}
 		s := &screen{cfg: c, show: func(view) {}, answers: make(chan string), changed: make(chan struct{}, 1), due: map[string]time.Time{}, rung: map[string]time.Time{}}
-		if _, pressed := s.wait(view{Title: "Up to date", Button: "Sync again"}, time.Minute); !pressed || s.caller == nil {
+		if !s.wait(view{Title: "Up to date", Button: "Sync again"}, time.Minute) || s.caller == nil {
 			t.Fatal("the button on the phone did nothing")
 		}
 		go s.run()
@@ -140,25 +140,19 @@ func TestNotFoundShowsNoCode(t *testing.T) {
 	for _, v := range []string{"XDG_CONFIG_HOME", "AppData", "HOME"} {
 		t.Setenv(v, home)
 	}
-	other := newPhone(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, `{}`) }) // knows "mine"
-	defer other.Close()
 	views := make(chan view, 1)
 	c := &config{Phones: []linked{{Address: "127.0.0.1:1", Key: theirs}}, base: t.TempDir()}
 	s := &screen{cfg: c, show: func(v view) { views <- v }, answers: make(chan string, 1), changed: make(chan struct{}, 1),
 		due: map[string]time.Time{}, rung: map[string]time.Time{}}
 	go s.connect()
-	for i := range 2 {
-		v := <-views
-		for ; v.Busy; v = <-views {
-		}
-		if v.QR != nil || v.Button != "Look again" || v.Detail == "" {
-			t.Fatal(v)
-		}
-		if i == 0 {
-			s.answers <- other.URL
-		} else if !strings.Contains(v.Detail, "isn't linked") {
-			t.Fatal(v)
-		}
+	v := <-views
+	for ; v.Busy; v = <-views {
+	}
+	if v.QR != nil || v.Ask != "" || v.Button != "Look again" || v.Detail == "" {
+		t.Fatal(v)
+	}
+	if v = unfound(c.phones(), true); v.QR != nil || !strings.Contains(v.Detail, "isn't linked") {
+		t.Fatal(v)
 	}
 }
 
