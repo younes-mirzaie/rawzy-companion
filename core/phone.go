@@ -15,7 +15,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
+	"runtime"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -81,12 +84,26 @@ func baseURL(typed string) (string, error) {
 }
 
 // deviceName is what the phone calls this computer in its list of linked devices.
-func deviceName() string {
+var deviceName = sync.OnceValue(func() string {
+	if runtime.GOOS == "darwin" { // the host name there has no spaces or apostrophes
+		b, err := exec.Command("/usr/sbin/scutil", "--get", "ComputerName").Output()
+		if name := strings.TrimSpace(string(b)); err == nil && name != "" {
+			return name
+		}
+	}
 	name, err := os.Hostname()
 	if err != nil {
 		return "Computer"
 	}
 	return strings.TrimSuffix(name, ".local")
+})
+
+// platform tells the phone which logo to show beside that name.
+func platform() string {
+	if runtime.GOOS == "darwin" {
+		return "mac"
+	}
+	return runtime.GOOS
 }
 
 // do asks the phone; headers are names and values in turn.
@@ -96,6 +113,7 @@ func (p *phone) do(ctx context.Context, method, path, body string, headers ...st
 		return nil, err
 	}
 	r.Header.Set("X-Device", url.PathEscape(deviceName()))
+	r.Header.Set("X-Platform", platform())
 	for i := 0; i < len(headers); i += 2 {
 		r.Header.Set(headers[i], headers[i+1])
 	}
