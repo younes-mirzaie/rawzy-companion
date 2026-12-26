@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- windows.svg on whole pixels for 16 px: no holes in the film -->
+  <path fill="#8A8A8A" d="M0 1H15V2H1V11H14V9H15V13H0ZM4 14H11V15H4Z"/>
+  <path fill="#C6292B" d="M2 3H15V4H16V7H11C8 7 7 8 7 10H2Z"/>
+</svg>
