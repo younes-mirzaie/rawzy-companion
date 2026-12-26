@@ -14,6 +14,7 @@ import (
 	"flag"
 	"os"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -41,6 +42,8 @@ type view struct {
 	Updates    bool       `json:"updates"`    // it updates itself
 	Background bool       `json:"background"` // it keeps running and syncs by itself
 	Direct     bool       `json:"direct"`     // the window should look for direct links to phones
+	Bells      []string   `json:"bells"`      // Bluetooth services to offer (bell.go)
+	Ring       []string   `json:"ring"`       // those of them to ring now
 	Version    string     `json:"version"`
 }
 
@@ -58,6 +61,12 @@ type screen struct {
 	direct bool // looking for direct links or using one
 	links  directLinks
 
+	bells   bells
+	ringing []string             // the bells that ring
+	rung    map[string]time.Time // when each phone's bell rang last, by key
+	looking chan []*phone        // gives the phones that are there, while it looks for them in the background
+	there   []*phone             // what that gave
+
 	// for syncing in the background
 	last      view                 // what is shown
 	due       map[string]time.Time // when to look for each phone again, by key
@@ -66,7 +75,8 @@ type screen struct {
 	resultAt  time.Time
 	checked   time.Time // when it looked for an update, by the clock on the wall so that sleep counts
 	scannedAt time.Time // when it looked for phones on the whole network
-	scanned   string    // and which network that was
+	scanning  sync.Mutex
+	scanned   string // and which network that was
 }
 
 func (s *screen) put(v view) {
@@ -74,7 +84,14 @@ func (s *screen) put(v view) {
 	case <-s.answers: // for the view before this one
 	default:
 	}
-	v.Version, v.Direct = version, s.direct
+	s.last = v
+	s.again()
+}
+
+// again shows what is shown, with what changed beside it. A button that was pressed still counts.
+func (s *screen) again() {
+	v := s.last
+	v.Version, v.Direct, v.Bells, v.Ring = version, s.direct, s.cfg.bells(), s.ringing
 	v.Phones, v.Updates, v.Background = s.cfg.shown()
 	switch len(v.Phones) {
 	case 0:
@@ -92,7 +109,6 @@ func (s *screen) put(v view) {
 	if !v.Busy && v.Progress == 0 {
 		v.Progress = -1
 	}
-	s.last = v
 	s.show(v)
 }
 
@@ -109,16 +125,42 @@ func (s *screen) wait(v view, d time.Duration) (answer string, pressed bool) {
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
-	select {
-	case s.caller = <-calls(ctx, s.cfg.phones()):
-		return "", true
-	case a := <-s.answers:
-		s.last = view{} // the window took the button away
-		return strings.TrimSpace(a), true
-	case <-later:
-	case <-s.changed:
+	called := calls(ctx, s.cfg.phones())
+	for {
+		select {
+		case s.caller = <-called:
+			return "", true
+		case a := <-s.answers:
+			s.last = view{} // the window took the button away
+			return strings.TrimSpace(a), true
+		case s.there = <-s.looking:
+			s.looking = nil
+			return "", false
+		case <-s.bells.came:
+			pushed := s.bells.take()
+			if later == nil && !pushed.called {
+				continue // it came near, but syncs only when someone asks
+			}
+			fresh := false
+			for _, key := range pushed.keys {
+				// a phone at the edge of Bluetooth's reach comes and goes all the time
+				if pushed.called || time.Since(s.rung[key]) > syncAgain {
+					delete(s.due, key)
+					delete(s.rung, key)
+					fresh = true
+				}
+			}
+			if !fresh {
+				continue
+			}
+			s.looking = nil // it began before the phone was there
+			return "", false
+		case <-later:
+			return "", false
+		case <-s.changed:
+			return "", false
+		}
 	}
-	return "", false
 }
 
 // how often to look for an update while it stays open, before a sync
@@ -153,7 +195,7 @@ func main() {
 	if *unlink != "" {
 		cfg.forget(*unlink)
 	}
-	s := &screen{cfg: cfg, refused: *phone, refusal: refusal, show: func(v view) { out.Encode(v) }, answers: make(chan string, 1), places: make(chan string, 1), changed: make(chan struct{}, 1), links: directLinks{came: make(chan struct{}, 1)}, checked: time.Now().Round(0), due: map[string]time.Time{}}
+	s := &screen{cfg: cfg, refused: *phone, refusal: refusal, show: func(v view) { out.Encode(v) }, answers: make(chan string, 1), places: make(chan string, 1), changed: make(chan struct{}, 1), links: directLinks{came: make(chan struct{}, 1)}, checked: time.Now().Round(0), due: map[string]time.Time{}, rung: map[string]time.Time{}, bells: bells{came: make(chan struct{}, 1)}}
 	go func() {
 		in := bufio.NewScanner(os.Stdin)
 		for in.Scan() {
@@ -161,6 +203,7 @@ func main() {
 				Text                string
 				Place               string // the folder chosen for a new phone
 				Direct              string // the address of a direct link
+				Bell, Says          string // a Bluetooth service, and what there is to say about it (bell.go)
 				Updates, Background *bool  // a setting that was changed
 			}
 			if json.Unmarshal(in.Bytes(), &m) != nil {
@@ -168,6 +211,8 @@ func main() {
 			}
 			if m.Direct != "" {
 				s.links.add(m.Direct)
+			} else if m.Bell != "" {
+				s.hear(m.Says, m.Bell)
 			} else if m.Place != "" {
 				select {
 				case s.places <- m.Place:

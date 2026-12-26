@@ -14,7 +14,7 @@ struct RawPhotosSync: App {
         }
         .windowResizability(.contentSize)
         Settings {
-            Options(core: core)
+            Options(core: core, bell: core.bell)
         }
         MenuBarExtra("Rawzy Companion", systemImage: "photo.on.rectangle.angled",
                      isInserted: Binding(get: { core.page.background }, set: { _ in })) {
@@ -226,6 +226,7 @@ struct SettingsButton: View {
 
 struct Options: View {
     @ObservedObject var core: Core
+    @ObservedObject var bell: Bell
     @Environment(\.openWindow) private var openWindow
     @State private var unlinking: LinkedPhone?
 
@@ -258,6 +259,9 @@ struct Options: View {
                     Text("Background sync")
                     if core.loginRefused {
                         Text("Allow it in System Settings, General, Login Items.")
+                    }
+                    if bell.refused {
+                        Text("Allow Bluetooth in System Settings, Privacy & Security.")
                     }
                 }
                 .tint(.rawzy)

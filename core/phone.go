@@ -58,6 +58,7 @@ type phone struct {
 	known  bool   // it knows the key, so this computer is linked to it
 	direct bool   // it can be reached by a direct link too
 	waits  bool   // it has a sync button that this side can wait for
+	bell   bool   // Bluetooth can wake it
 	wifi   string // its base on Wi-Fi, while base is a direct link
 }
 

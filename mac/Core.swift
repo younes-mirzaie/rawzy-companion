@@ -25,6 +25,9 @@ struct Page: Decodable {
     var updates = true
     var background = false
     var direct = false
+    /// Bluetooth services to offer, and those of them to ring; null when there is none.
+    var bells: [String]? = []
+    var ring: [String]? = []
     var version = ""
 }
 
@@ -40,6 +43,9 @@ final class Core: ObservableObject {
         didSet {
             direct.look(page.direct)
             guard !page.version.isEmpty else { return }  // the core hasn't said yet
+            bell.offer(page.bells ?? [], ring: page.ring ?? [])
+            stayAwake()
+            startAtLogin()
             Core.inBackground = page.background
             if Core.startedHidden && !page.background && !Delegate.hasWindow { NSApp.terminate(nil) }  // it was turned off
         }
@@ -54,6 +60,11 @@ final class Core: ObservableObject {
         return event.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
     }()
     private let direct = Direct()
+    let bell = Bell()
+    /// What macOS was told, and whether that was about copying.
+    private var activity: (any NSObjectProtocol)?
+    private var isCopying: Bool?
+    private var checkedLogin = false
     private var process = Process()
     private var answers = Pipe()
     private var run = 0
@@ -61,6 +72,7 @@ final class Core: ObservableObject {
 
     init() {
         direct.found = { [weak self] address in self?.send(["direct": address]) }
+        bell.says = { [weak self] bell, what in self?.send(["bell": bell, "says": what]) }
         signal(SIGPIPE, SIG_IGN)  // answering a core that ended is no reason to quit
         start()
     }
@@ -79,6 +91,7 @@ final class Core: ObservableObject {
             stopped()
             return
         }
+        bell.tellAgain()
         let lines = pages.fileHandleForReading
         Task {
             do {
@@ -89,6 +102,26 @@ final class Core: ObservableObject {
             } catch {}
             if run == self.run { stopped() }
         }
+    }
+
+    /// macOS slows down apps that show no window, and the Mac could go to sleep in the middle of a copy.
+    private func stayAwake() {
+        let copying = page.progress >= 0
+        guard copying != isCopying else { return }
+        isCopying = copying
+        if let activity { ProcessInfo.processInfo.endActivity(activity) }
+        activity = ProcessInfo.processInfo.beginActivity(options: copying ? .userInitiated : .userInitiatedAllowingIdleSystemSleep,
+                                                         reason: copying ? "Copying photos" : "Waiting for the phone")
+    }
+
+    /// Once, because macOS loses track of an app that got a new name or place. When the person turned it
+    /// off in System Settings, it stays off.
+    private func startAtLogin() {
+        guard !checkedLogin else { return }
+        checkedLogin = true
+        guard page.background else { return }
+        if SMAppService.mainApp.status != .enabled { try? SMAppService.mainApp.register() }
+        loginRefused = SMAppService.mainApp.status == .requiresApproval
     }
 
     func reply(_ text: String) {

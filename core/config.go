@@ -23,6 +23,7 @@ type linked struct {
 	Called  string `json:"called,omitempty"` // the person's own name for it
 	Folder  string `json:"folder,omitempty"` // a whole path when it was chosen; otherwise inside the photo folder, or empty for that itself
 	Waits   bool   `json:"waits,omitempty"`  // it has a sync button
+	Bell    bool   `json:"bell,omitempty"`   // Bluetooth can wake it (bell.go)
 	New     bool   `json:"new,omitempty"`    // nothing is copied until the person has confirmed its name and folder
 }
 
@@ -124,11 +125,11 @@ func (c *config) remember(p *phone) {
 	defer c.mu.Unlock()
 	address := strings.TrimPrefix(p.base, "http://")
 	if l := c.known(p, address); l != nil {
-		if l.Key != p.key || l.Address != address || p.name != "" && l.Name != p.name || l.Waits != p.waits {
+		if l.Key != p.key || l.Address != address || p.name != "" && l.Name != p.name || l.Waits != p.waits || l.Bell != p.bell {
 			if l.Key != "" && l.Key != p.key {
 				l.New = true // the person confirms that this name and folder are for this phone
 			}
-			l.Address, l.Key, l.Waits = address, p.key, p.waits
+			l.Address, l.Key, l.Waits, l.Bell = address, p.key, p.waits, p.bell
 			if p.name != "" {
 				l.Name = p.name
 			}
@@ -136,7 +137,7 @@ func (c *config) remember(p *phone) {
 		}
 		return
 	}
-	l := linked{Address: address, Key: p.key, Name: p.name, Waits: p.waits, New: true}
+	l := linked{Address: address, Key: p.key, Name: p.name, Waits: p.waits, Bell: p.bell, New: true}
 	if len(c.Phones) > 0 {
 		taken := func(folder string) bool {
 			return slices.ContainsFunc(c.Phones, func(o linked) bool { return sameFolder(c.folder(o), c.folder(linked{Folder: folder})) })

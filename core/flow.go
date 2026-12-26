@@ -32,6 +32,7 @@ func (s *screen) run() (again bool) {
 	}
 	there := s.connect()
 	if len(there) == 0 {
+		s.ring(nil)
 		return false
 	}
 	return s.sync(there, true)
@@ -40,15 +41,34 @@ func (s *screen) run() (again bool) {
 // watch syncs the phones that happen to be there, each in its own time, so that one that is away
 // doesn't hold up another. It returns whether the person asked for a sync.
 func (s *screen) watch() (asked bool) {
-	var now []linked
-	for _, l := range s.cfg.phones() {
-		if !time.Now().Before(s.due[l.Key]) {
-			now = append(now, l)
-			s.due[l.Key] = time.Now().Add(lookAgain)
-		}
-	}
-	if there := s.nearby(now); len(there) > 0 {
+	if there := s.there; len(there) > 0 {
+		s.there = nil
 		return s.sync(there, false)
+	}
+	if s.looking == nil {
+		var now, asleep []linked
+		for _, l := range s.cfg.phones() {
+			if !time.Now().Before(s.due[l.Key]) {
+				now = append(now, l)
+				s.due[l.Key] = time.Now().Add(lookAgain)
+				if last, ok := s.rung[l.Key]; !ok || time.Since(last) > ringEvery {
+					asleep = append(asleep, l)
+				}
+			}
+		}
+		waking := s.ring(asleep)
+		if len(now) > 0 {
+			// meanwhile the buttons here and on the phones work
+			found := make(chan []*phone, 1)
+			s.looking = found
+			go func() {
+				if len(waking) > 0 {
+					found <- s.reach(now, waking)
+				} else {
+					found <- s.nearby(now)
+				}
+			}()
+		}
 	}
 	return s.rest()
 }
@@ -106,15 +126,17 @@ func ago(then, now time.Time) string {
 }
 
 // nearby gives those of the phones that answer. It looks through the whole network only when that is
-// another one than before, and otherwise every half hour, in case a phone got a new address.
+// another one than before, and otherwise every ten minutes, in case a phone got a new address.
 func (s *screen) nearby(phones []linked) []*phone {
 	there, missing := lastKnown(phones, 10*time.Second)
 	if len(missing) == 0 {
 		return there
 	}
+	s.scanning.Lock()
+	defer s.scanning.Unlock()
 	hosts := neighbors()
 	network := strings.Join(hosts, " ")
-	if network == s.scanned && time.Since(s.scannedAt) < 30*time.Minute {
+	if network == s.scanned && time.Since(s.scannedAt) < 10*time.Minute {
 		return there
 	}
 	s.scanned, s.scannedAt = network, time.Now()
@@ -129,7 +151,12 @@ func (s *screen) nearby(phones []linked) []*phone {
 // sync copies what is new on these phones and waits. When the person asked for it, it also says
 // which phones weren't there. It returns whether the person asks for the next sync.
 func (s *screen) sync(there []*phone, asked bool) (again bool) {
+	s.looking, s.there = nil, nil // what that finds is out of date after this
 	phones := s.cfg.phones()
+	// so that a phone doesn't fall asleep in the middle, even when Rawzy leaves its screen
+	s.ring(slices.DeleteFunc(slices.Clone(phones), func(l linked) bool {
+		return !slices.ContainsFunc(there, func(p *phone) bool { return p.key == l.Key })
+	}))
 	several := len(phones) > 1
 	var problems []string
 	partly := true // whatever went wrong was only about some of the photos
@@ -157,6 +184,7 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 			s.synced = time.Now()
 		case phoneLeft(err) && s.cfg.watching():
 			s.due[l.Key] = time.Now().Add(goOn)
+			s.rung[l.Key] = time.Now().Add(ringAgain - ringEvery)
 			delete(synced, l.Key)
 			s.result = view{}
 		case several:
@@ -165,6 +193,7 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 			problems = append(problems, sentence(err))
 		}
 	}
+	s.ring(nil)
 	if len(synced) == 0 {
 		return s.rest()
 	}
@@ -228,7 +257,7 @@ func (s *screen) copyFrom(p *phone, l linked, several bool) (total, copied int, 
 		faster = func(wait time.Duration) bool {
 			if !s.direct {
 				s.direct = true
-				s.put(s.last)
+				s.again()
 			}
 			return p.goDirect(&s.links, wait)
 		}
@@ -253,7 +282,7 @@ func (s *screen) stopDirect() {
 	if s.direct {
 		s.direct = false
 		s.links.forget()
-		s.put(s.last)
+		s.again()
 	}
 }
 
@@ -284,6 +313,11 @@ func (s *screen) connect() []*phone {
 	asked := false // whether it showed the QR code already
 	for typed := ""; ; {
 		s.put(view{Title: "Finding your phone", Busy: true, Progress: -1})
+		if waking := s.ring(phones); typed == "" && len(waking) > 0 {
+			if there := s.reach(phones, waking); len(there) > 0 {
+				return there
+			}
+		}
 		there, stranger, err := find(typed, phones)
 		if len(there) > 0 {
 			return there

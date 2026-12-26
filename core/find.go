@@ -35,11 +35,12 @@ func hello(ctx context.Context, base, key string) (*phone, error) {
 	var answer struct {
 		Name         string
 		Direct, Wait bool
+		Bell         bool
 	}
 	if json.NewDecoder(io.LimitReader(a.Body, 4096)).Decode(&answer) != nil {
 		return nil, errOther
 	}
-	p.name, p.known, p.direct, p.waits = answer.Name, true, answer.Direct, answer.Wait
+	p.name, p.known, p.direct, p.waits, p.bell = answer.Name, true, answer.Direct, answer.Wait, answer.Bell
 	return p, nil
 }
 

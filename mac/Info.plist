@@ -13,6 +13,7 @@
 	<key>CFBundleVersion</key><string>VERSION</string>
 	<key>LSMinimumSystemVersion</key><string>13.0</string>
 	<key>NSAccentColorName</key><string>AccentColor</string>
+	<key>NSBluetoothAlwaysUsageDescription</key><string>Wakes Rawzy on your iPhone to sync.</string>
 	<key>NSBonjourServices</key><array><string>_rawzy._tcp</string></array>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSHumanReadableCopyright</key><string>Licensed under MPL-2.0</string>
