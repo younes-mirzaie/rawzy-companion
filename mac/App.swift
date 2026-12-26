@@ -161,6 +161,11 @@ struct Content: View {
                     Row(name: "Photo folder", value: page.place) {
                         Button("Change…") { core.choosePlace() }.accessibilityLabel("Change the photo folder")
                     }
+                    Toggle(isOn: Binding(get: { page.background }, set: { core.setBackground($0) })) {
+                        Text("Sync in the background")
+                        Text("Uses Bluetooth to wake Rawzy on an iPhone.")
+                    }
+                    .tint(.rawzy)
                 }
             } footer: {
                 if !page.error.isEmpty { Problem(text: page.error) }

@@ -60,6 +60,7 @@ final class Bell: NSObject, ObservableObject {
 
     /// For a core that has just started.
     func tellAgain() {
+        if manager?.isAdvertising == true { sayOffered() }
         for (bell, who) in listeners where !who.isEmpty { says(bell, "near") }
     }
 
@@ -95,6 +96,10 @@ final class Bell: NSObject, ObservableObject {
         manager.startAdvertising([CBAdvertisementDataServiceUUIDsKey: [Self.door] + bells.map { CBUUID(string: $0) }])
     }
 
+    private func sayOffered() {
+        for bell in clappers.keys { says(bell, "offered") }
+    }
+
     private func leave(_ bell: String) {
         if listeners.removeValue(forKey: bell)?.isEmpty == false { says(bell, "gone") }
     }
@@ -106,6 +111,10 @@ extension Bell: @preconcurrency CBPeripheralManagerDelegate {
         refused = manager.state == .unauthorized
         off = manager.state == .poweredOff || manager.state == .unsupported
         hang()
+    }
+
+    func peripheralManagerDidStartAdvertising(_ manager: CBPeripheralManager, error: Error?) {
+        if error == nil { sayOffered() }
     }
 
     func peripheralManager(_ manager: CBPeripheralManager, central: CBCentral, didSubscribeTo characteristic: CBCharacteristic) {

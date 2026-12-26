@@ -35,7 +35,7 @@ func sleeper(t *testing.T, background bool) (s *screen, b string, rings, lists *
 		}
 		switch r.URL.Path {
 		case "/api/hello":
-			fmt.Fprint(w, `{"bell":true}`)
+			fmt.Fprint(w, `{"bell":true,"wake":true}`)
 		case "/api/list":
 			lists.Add(1)
 			fmt.Fprint(w, `[{"id":"1","name":"1.dng","size":5}]`)
@@ -44,7 +44,7 @@ func sleeper(t *testing.T, background bool) (s *screen, b string, rings, lists *
 		}
 	})
 	t.Cleanup(phone.Close)
-	l := linked{Address: strings.TrimPrefix(phone.URL, "http://"), Key: mine, Bell: true}
+	l := linked{Address: strings.TrimPrefix(phone.URL, "http://"), Key: mine, Bell: true, Wake: true}
 	b = l.bell()
 	show := func(v view) {
 		if len(v.Bells) != 1 || v.Bells[0] != b {
@@ -161,4 +161,78 @@ func TestNoteShowsOnce(t *testing.T) {
 	if len(got) != 2 || got[0] != "3 items synced" || got[1] != "" {
 		t.Errorf("%q", got)
 	}
+}
+
+func TestTally(t *testing.T) {
+	var a tally
+	if a.String() != "" {
+		t.Error(a)
+	}
+	for _, step := range [][2]string{{"1.dng", "1 photo"}, {"2.DNG", "2 photos"}, {"3.MOV", "2 photos and 1 video"}, {"4.mov", "2 photos and 2 videos"}} {
+		if a.add(step[0], 1); a.String() != step[1] {
+			t.Error(a)
+		}
+	}
+	if b := (tally{videos: 1}); b.String() != "1 video" {
+		t.Error(b)
+	}
+}
+
+// The bell is offered once the person wants syncing in the background, on either side.
+func TestOffersTheBellWhenWanted(t *testing.T) {
+	for _, c := range []struct {
+		l          linked
+		background bool
+		want       int
+	}{{linked{Bell: true}, false, 0}, {linked{Bell: true}, true, 1}, {linked{Bell: true, Wake: true}, false, 1},
+		{linked{Bell: true, Wake: true, New: true}, true, 0}, {linked{}, true, 0}} {
+		c.l.Key = mine
+		if got := (&config{Phones: []linked{c.l}, Background: c.background}).bells(); len(got) != c.want {
+			t.Error(c, got)
+		}
+	}
+}
+
+// When syncing in the background is turned on on the phone, this side offers the bell, and tells the
+// phone once the window has it.
+func TestTurnedOnOnThePhone(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("AppData", t.TempDir())
+	told := make(chan struct{}, 1)
+	phone := newPhone(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/hello":
+			fmt.Fprint(w, `{"wait":true,"bell":true,"wake":true}`)
+		case "/api/bell":
+			told <- struct{}{}
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			<-r.Context().Done()
+		}
+	})
+	defer phone.Close()
+	l := linked{Address: strings.TrimPrefix(phone.URL, "http://"), Key: mine, Bell: true, Waits: true}
+	offered := make(chan struct{}, 9)
+	s := &screen{cfg: &config{Phones: []linked{l}}, answers: make(chan string, 1), changed: make(chan struct{}, 1),
+		bells: bells{came: make(chan struct{}, 1)}, show: func(v view) {
+			if len(v.Bells) == 1 {
+				offered <- struct{}{}
+			}
+		}}
+	ended := make(chan bool)
+	go func() { ended <- s.wait(view{Title: "Up to date", Button: "Sync again"}, time.Minute) }()
+	for _, c := range []chan struct{}{offered, told} {
+		select {
+		case <-c:
+		case <-time.After(5 * time.Second):
+			t.Fatal("nothing happened")
+		}
+		if c == offered {
+			s.hear("offered", l.bell())
+		}
+	}
+	s.answers <- ""
+	<-ended
+	phone.CloseClientConnections()
 }

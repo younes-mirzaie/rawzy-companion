@@ -47,7 +47,7 @@ func TestAddsOnlyWhatIsMissing(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "a.dng"), []byte("edited here"), 0o644)
 	l := []photo{{ID: "1", Name: "a.dng", Size: 5}, {ID: "2", Name: "b.dng", Size: 5, Date: 1700000000000}, {ID: "3", Name: "../c.dng", Size: 5}}
-	if n, err := syncTo(dir, fakePhone(t, false), l, nil, func(progress) {}); err != nil || n != 1 {
+	if n, err := syncTo(dir, fakePhone(t, false), l, nil, func(progress) {}); err != nil || n != (tally{photos: 1}) {
 		t.Fatal(n, err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "a.dng")); string(b) != "edited here" {
@@ -92,7 +92,7 @@ func TestOneBadPhoto(t *testing.T) {
 		{ID: "2", Name: "larger.dng", Size: 6}, {ID: "3", Name: "same.dng", Size: 5, Copied: &no}, {ID: "4", Name: "SAME.dng", Size: 5, Copied: &no}, {ID: "5", Name: "last.dng", Size: 5}}
 	n, err := syncTo(dir, &phone{base: s.URL, key: mine}, l, nil, func(progress) {})
 	var out *leftOut
-	if n != 4 || !errors.As(err, &out) || out.n != 2 || stops(err) {
+	if n.photos != 4 || !errors.As(err, &out) || out.n != 2 || stops(err) {
 		t.Fatal(n, err)
 	}
 	if n := names(t, dir); fmt.Sprint(n) != "[larger.dng last.dng same.dng smaller.dng]" {
@@ -106,7 +106,7 @@ func TestFolderGone(t *testing.T) {
 	s := newPhone(func(w http.ResponseWriter, r *http.Request) { asked++ })
 	defer s.Close()
 	l := []photo{{ID: "1", Name: "a.dng", Size: 5}, {ID: "2", Name: "b.dng", Size: 5}}
-	if n, err := syncTo(filepath.Join(t.TempDir(), "gone"), &phone{base: s.URL, key: mine}, l, nil, func(progress) {}); n != 0 || !stops(err) || asked != 0 {
+	if n, err := syncTo(filepath.Join(t.TempDir(), "gone"), &phone{base: s.URL, key: mine}, l, nil, func(progress) {}); n != (tally{}) || !stops(err) || asked != 0 {
 		t.Fatal(n, err, asked)
 	}
 }
@@ -137,7 +137,7 @@ func TestGoesOnWhereItStopped(t *testing.T) {
 		if changed {
 			content, tag = "abcdefghij", `"2"`
 		}
-		if n, err := syncTo(dir, p, l, nil, func(progress) {}); n != 1 || err != nil {
+		if n, err := syncTo(dir, p, l, nil, func(progress) {}); n != (tally{videos: 1}) || err != nil {
 			t.Fatal(n, err)
 		}
 		if b, _ := os.ReadFile(filepath.Join(dir, "a.mov")); string(b) != content || asked[1] != "bytes=4-" || len(unfinished) != 0 {
@@ -179,7 +179,7 @@ func TestDirectLink(t *testing.T) {
 		dir, done := t.TempDir(), int64(0)
 		n, err := syncTo(dir, p, []photo{{ID: "1", Name: "a.mov", Size: int64(len(content))}},
 			func(w time.Duration) bool { return p.goDirect(d, w) }, func(at progress) { done = max(done, at.done) })
-		if n != 1 || err != nil || done > int64(len(content)) {
+		if n != (tally{videos: 1}) || err != nil || done > int64(len(content)) {
 			t.Fatal(n, err, done)
 		}
 		if b, _ := os.ReadFile(filepath.Join(dir, "a.mov")); string(b) != content {
@@ -350,7 +350,7 @@ func TestProvesExactCopies(t *testing.T) {
 	if fmt.Sprint(proven, wrong) != "[new same] [edited]" {
 		t.Fatal(proven, wrong)
 	}
-	if n, err := syncTo(dir, &phone{base: s.URL, key: mine}, []photo{{ID: "damaged", Name: "damaged.dng", Size: 5, Copied: &no}}, nil, func(progress) {}); n != 0 || err == nil || stops(err) {
+	if n, err := syncTo(dir, &phone{base: s.URL, key: mine}, []photo{{ID: "damaged", Name: "damaged.dng", Size: 5, Copied: &no}}, nil, func(progress) {}); n != (tally{}) || err == nil || stops(err) {
 		t.Fatal(n, err)
 	}
 	if n := names(t, dir); len(n) != 6 {

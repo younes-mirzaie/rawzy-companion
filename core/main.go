@@ -53,7 +53,7 @@ type screen struct {
 	cfg              *config
 	refused, refusal string // the phone whose folder could not be changed, and why
 	note             string // for the next view: what a sync in the background copied
-	unsaid           int    // copied in the background, before the phone went away in the middle
+	unsaid           tally  // copied in the background, before the phone went away in the middle
 	notice           string // something to say once the photos are copied
 	show             func(view)
 	answers          chan string   // holds one, so that nothing else has to wait until it is taken
@@ -132,11 +132,15 @@ func (s *screen) wait(v view, d time.Duration) (pressed bool) {
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
-	called := calls(ctx, s.cfg.phones())
+	called, turned := calls(ctx, s.cfg.phones())
 	for {
 		select {
 		case s.caller = <-called:
 			return true
+		case p := <-turned:
+			s.cfg.remember(p)
+			s.again()
+			s.offer(p)
 		case <-s.answers:
 			s.last = view{} // the window took the button away
 			return true

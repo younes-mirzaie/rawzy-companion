@@ -13,7 +13,7 @@ namespace RawPhotosSync;
 /// screen. Each linked iPhone connects to a service of its own, the bell, and stays connected; the core
 /// says when to ring (../core/bell.go). Nothing else goes over Bluetooth. Used only from the window's
 /// thread.</summary>
-/// <param name="says">Told what an iPhone does with its bell: "near", "gone", "called", or "at" and its address.</param>
+/// <param name="says">Told what an iPhone does with its bell: "offered" once it is there, "near", "gone", "called", or "at" and its address.</param>
 /// <param name="changed">Told when <see cref="Works"/> changed.</param>
 sealed class Bell(DispatcherQueue window, Action<string, string> says, Action changed)
 {
@@ -57,7 +57,11 @@ sealed class Bell(DispatcherQueue window, Action<string, string> says, Action ch
     /// <summary>For a core that has just started.</summary>
     public void TellAgain()
     {
-        foreach (var (bell, hung) in _hung) if (hung.Heard) says(bell, "near");
+        foreach (var (bell, hung) in _hung)
+        {
+            says(bell, "offered");
+            if (hung.Heard) says(bell, "near");
+        }
     }
 
     DispatcherQueueTimer Timer(TimeSpan every, Action tick)
@@ -155,6 +159,7 @@ sealed class Bell(DispatcherQueue window, Action<string, string> says, Action ch
         };
         _hung[bell] = hung;
         hung.Service.StartAdvertising(Openly);
+        says(bell, "offered");
         return true;
     }
 

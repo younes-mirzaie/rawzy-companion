@@ -166,10 +166,12 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 	several := len(phones) > 1
 	var problems []string
 	partly := true // whatever went wrong was only about some of the photos
-	var total, copied int
+	var total int
+	var copied tally
 	synced := map[string]bool{}
 	for _, p := range there {
 		s.cfg.remember(p) // it may have a new address
+		s.offer(p)
 		i := slices.IndexFunc(phones, func(l linked) bool { return l.Key == p.key })
 		if i < 0 {
 			continue
@@ -177,8 +179,9 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 		l := phones[i]
 		synced[l.Key] = true
 		t, c, err := s.copyFrom(p, l, several)
-		total, copied = total+t, copied+c
-		if c > 0 || err == nil && l.Copied.IsZero() {
+		total += t
+		copied.join(c)
+		if c != (tally{}) || err == nil && l.Copied.IsZero() {
 			s.cfg.copiedFrom(l.Key)
 		}
 		s.due[l.Key] = onTheWall().Add(syncAgain)
@@ -204,9 +207,9 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 	}
 	s.ring(nil)
 	if asked {
-		s.unsaid = 0 // it is on the screen
-	} else if s.unsaid += copied; s.unsaid > 0 && len(synced) > 0 {
-		s.note, s.unsaid = count(s.unsaid)+" synced", 0
+		s.unsaid = tally{} // it is on the screen
+	} else if s.unsaid.join(copied); s.unsaid != (tally{}) && len(synced) > 0 {
+		s.note, s.unsaid = s.unsaid.String()+" synced", tally{}
 	}
 	if len(synced) == 0 {
 		return s.rest()
@@ -218,14 +221,14 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 		if partly {
 			v.Title = "Not everything was copied"
 		}
-		if copied > 0 {
-			v.Detail = count(copied) + " copied. "
+		if copied != (tally{}) {
+			v.Detail = copied.String() + " copied. "
 		}
 		v.Detail += strings.Join(problems, " ")
 	case total == 0:
 		v.Title = "Nothing to copy yet"
-	case copied > 0:
-		v.Detail = count(copied) + " copied."
+	case copied != (tally{}):
+		v.Detail = copied.String() + " copied."
 	}
 	if asked {
 		for _, l := range phones {
@@ -246,7 +249,7 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 
 // copyFrom copies what is new on one phone. It returns how many photos the phone has, how many
 // were copied.
-func (s *screen) copyFrom(p *phone, l linked, several bool) (total, copied int, err error) {
+func (s *screen) copyFrom(p *phone, l linked, several bool) (total int, copied tally, err error) {
 	title, from := "Checking for new items", ""
 	if several {
 		title, from = "Checking "+l.name(), " from "+l.name()
@@ -254,7 +257,7 @@ func (s *screen) copyFrom(p *phone, l linked, several bool) (total, copied int, 
 	s.put(view{Title: title, Busy: true, Progress: -1})
 	photos, err := p.list()
 	if err != nil {
-		return 0, 0, err
+		return 0, copied, err
 	}
 	folder := s.cfg.folder(l)
 	if !filepath.IsAbs(l.Folder) && l.Folder != "" {
@@ -262,7 +265,7 @@ func (s *screen) copyFrom(p *phone, l linked, several bool) (total, copied int, 
 	}
 	// a folder on a drive that isn't there must not be made anew somewhere else
 	if i, err := os.Stat(folder); err != nil || !i.IsDir() {
-		return 0, 0, errors.New("photo folder not found. Connect its drive or choose another in Settings")
+		return 0, copied, errors.New("photo folder not found. Connect its drive or choose another in Settings")
 	}
 	var faster func(time.Duration) bool
 	if p.direct && runtime.GOOS == "darwin" { // only the Mac app makes direct links

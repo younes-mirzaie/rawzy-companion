@@ -59,6 +59,7 @@ type phone struct {
 	direct bool   // it can be reached by a direct link too
 	waits  bool   // it has a sync button that this side can wait for
 	bell   bool   // Bluetooth can wake it
+	wake   bool   // and the person wants that
 	wifi   string // its base on Wi-Fi, while base is a direct link
 }
 
@@ -125,6 +126,15 @@ func (p *phone) do(ctx context.Context, method, path, body string, headers ...st
 		msg = "the phone couldn't answer"
 	}
 	return nil, errors.New(msg)
+}
+
+// ready tells the phone that its bell is there now, so that it can ask the person to connect to it.
+func (p *phone) ready() {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if a, err := p.do(ctx, "GET", "/api/bell", ""); err == nil {
+		a.Body.Close()
+	}
 }
 
 func (p *phone) list() ([]photo, error) {
