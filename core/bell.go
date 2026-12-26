@@ -59,10 +59,11 @@ func (l linked) bell() string {
 }
 
 // bells are those of the linked phones that listen for one. The system may ask whether this app can use
-// Bluetooth, so that waits until the person wants syncing in the background, here or on the phone.
+// Bluetooth, so that waits until the person wants syncing in the background, here or on the phone. On the phone
+// that is asked right after linking, and then iOS asks to connect to this computer.
 func (c *config) bells() (l []string) {
 	for _, p := range c.phones() {
-		if p.Bell && !p.New && (c.watching() || p.Wake) {
+		if p.Bell && (p.Wake || !p.New && c.watching()) {
 			l = append(l, p.bell())
 		}
 	}

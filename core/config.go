@@ -62,6 +62,7 @@ type config struct {
 	NoUpdates  bool       `json:"noUpdates,omitempty"`  // the person turned automatic updates off
 	Background bool       `json:"background,omitempty"` // keep running and sync whenever a phone is there
 	NoStartup  bool       `json:"noStartup,omitempty"`  // and don't open at login for that
+	NoNotes    bool       `json:"noNotes,omitempty"`    // and don't say what was copied
 }
 
 // change makes a change and keeps it.
@@ -255,15 +256,15 @@ type phoneRow struct {
 }
 
 // shown is what the settings show: the linked phones, whether the app updates itself, whether it syncs
-// in the background, and whether it opens at login for that.
-func (c *config) shown() (phones []phoneRow, updates, background, startup bool) {
+// in the background, and whether it opens at login and shows notifications for that.
+func (c *config) shown() (phones []phoneRow, updates, background, startup, notify bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	phones = []phoneRow{}
 	for _, l := range c.Phones {
 		phones = append(phones, phoneRow{ID: l.mark(), Name: l.name(), Folder: c.folder(l)})
 	}
-	return phones, !c.NoUpdates, c.Background, c.Background && !c.NoStartup
+	return phones, !c.NoUpdates, c.Background, c.Background && !c.NoStartup, !c.NoNotes
 }
 
 // watching is whether to sync without being asked. Without a phone, the QR code shows instead.

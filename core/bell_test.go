@@ -147,7 +147,7 @@ func TestStartupFollowsBackground(t *testing.T) {
 	c := &config{}
 	for _, want := range []struct{ background, no, startup bool }{{false, false, false}, {true, false, true}, {true, true, false}, {false, true, false}} {
 		c.Background, c.NoStartup = want.background, want.no
-		if _, _, _, startup := c.shown(); startup != want.startup {
+		if _, _, _, startup, _ := c.shown(); startup != want.startup {
 			t.Error(want, startup)
 		}
 	}
@@ -160,6 +160,13 @@ func TestNoteShowsOnce(t *testing.T) {
 	s.again()
 	if len(got) != 2 || got[0] != "3 items synced" || got[1] != "" {
 		t.Errorf("%q", got)
+	}
+	s.cfg.NoNotes, s.note = true, "3 items synced"
+	s.again()
+	s.cfg.NoNotes = false
+	s.again()
+	if got[2] != "" || got[3] != "" {
+		t.Errorf("turned off: %q", got)
 	}
 }
 
@@ -185,7 +192,7 @@ func TestOffersTheBellWhenWanted(t *testing.T) {
 		background bool
 		want       int
 	}{{linked{Bell: true}, false, 0}, {linked{Bell: true}, true, 1}, {linked{Bell: true, Wake: true}, false, 1},
-		{linked{Bell: true, Wake: true, New: true}, true, 0}, {linked{}, true, 0}} {
+		{linked{Bell: true, Wake: true, New: true}, false, 1}, {linked{Bell: true, New: true}, true, 0}, {linked{}, true, 0}} {
 		c.l.Key = mine
 		if got := (&config{Phones: []linked{c.l}, Background: c.background}).bells(); len(got) != c.want {
 			t.Error(c, got)
@@ -194,13 +201,19 @@ func TestOffersTheBellWhenWanted(t *testing.T) {
 }
 
 // When syncing in the background is turned on on the phone, this side offers the bell, and tells the
-// phone once the window has it.
+// phone once the window has it. Also while it still asks about a new phone.
 func TestTurnedOnOnThePhone(t *testing.T) {
+	for _, asks := range []bool{false, true} {
+		turnOn(t, asks)
+	}
+}
+
+func turnOn(t *testing.T, asks bool) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("AppData", t.TempDir())
 	told := make(chan struct{}, 1)
-	phone := newPhone(func(w http.ResponseWriter, r *http.Request) {
+	server := newPhone(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/hello":
 			fmt.Fprint(w, `{"wait":true,"bell":true,"wake":true}`)
@@ -211,8 +224,8 @@ func TestTurnedOnOnThePhone(t *testing.T) {
 			<-r.Context().Done()
 		}
 	})
-	defer phone.Close()
-	l := linked{Address: strings.TrimPrefix(phone.URL, "http://"), Key: mine, Bell: true, Waits: true}
+	defer server.Close()
+	l := linked{Address: strings.TrimPrefix(server.URL, "http://"), Key: mine, Bell: true, Waits: true, New: asks}
 	offered := make(chan struct{}, 9)
 	s := &screen{cfg: &config{Phones: []linked{l}}, answers: make(chan string, 1), changed: make(chan struct{}, 1),
 		bells: bells{came: make(chan struct{}, 1)}, show: func(v view) {
@@ -221,7 +234,16 @@ func TestTurnedOnOnThePhone(t *testing.T) {
 			}
 		}}
 	ended := make(chan bool)
-	go func() { ended <- s.wait(view{Title: "Up to date", Button: "Sync again"}, time.Minute) }()
+	go func() {
+		if asks {
+			if p := s.keep(&phone{base: server.URL, key: mine, waits: true, bell: true}); !p.wake {
+				t.Error("forgot that it was turned on")
+			}
+		} else {
+			s.wait(view{Title: "Up to date", Button: "Sync again"}, time.Minute)
+		}
+		ended <- true
+	}()
 	for _, c := range []chan struct{}{offered, told} {
 		select {
 		case <-c:
@@ -234,5 +256,5 @@ func TestTurnedOnOnThePhone(t *testing.T) {
 	}
 	s.answers <- ""
 	<-ended
-	phone.CloseClientConnections()
+	server.CloseClientConnections()
 }
