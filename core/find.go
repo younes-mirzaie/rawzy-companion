@@ -190,6 +190,15 @@ feed:
 	return found
 }
 
+// offline is whether this computer has no address on any network.
+func offline() bool {
+	addrs, err := net.InterfaceAddrs()
+	return err == nil && !slices.ContainsFunc(addrs, func(a net.Addr) bool {
+		n, ok := a.(*net.IPNet)
+		return ok && n.IP.IsGlobalUnicast() // not itself, and not one it made up
+	})
+}
+
 // neighbors lists the other addresses on the networks this computer is on.
 func neighbors() (hosts []string) {
 	faces, err := net.Interfaces()

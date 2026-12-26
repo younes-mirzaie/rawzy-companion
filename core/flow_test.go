@@ -133,40 +133,31 @@ func TestPhoneAsksForSync(t *testing.T) {
 	}
 }
 
-// Someone else's phone answers while the linked one is away: the QR code can be left, and goes by
-// itself when the linked phone is back.
-func TestSomeoneElsesPhone(t *testing.T) {
-	defer func(d time.Duration) { lookEvery = d }(lookEvery)
-	lookEvery = 50 * time.Millisecond
+// A linked phone that isn't found never brings up the QR code, also when a phone answers that isn't
+// linked. The screen says what is wrong.
+func TestNotFoundShowsNoCode(t *testing.T) {
 	home := t.TempDir()
 	for _, v := range []string{"XDG_CONFIG_HOME", "AppData", "HOME"} {
 		t.Setenv(v, home)
 	}
 	other := newPhone(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, `{}`) }) // knows "mine"
 	defer other.Close()
-	near := &phone{base: other.URL}
-	for _, back := range []bool{false, true} {
-		key := theirs
-		if back {
-			key = mine
+	views := make(chan view, 1)
+	c := &config{Phones: []linked{{Address: "127.0.0.1:1", Key: theirs}}, base: t.TempDir()}
+	s := &screen{cfg: c, show: func(v view) { views <- v }, answers: make(chan string, 1), changed: make(chan struct{}, 1),
+		due: map[string]time.Time{}, rung: map[string]time.Time{}}
+	go s.connect()
+	for i := range 2 {
+		v := <-views
+		for ; v.Busy; v = <-views {
 		}
-		views := make(chan view, 1)
-		s := &screen{cfg: &config{base: t.TempDir()}, show: func(v view) { views <- v }, answers: make(chan string, 1)}
-		done := make(chan *phone, 1)
-		go func() { done <- s.link(near, true, []linked{{Key: key}}) }()
-		if v := <-views; v.QR == nil || v.Button != "Cancel" {
+		if v.QR != nil || v.Button != "Look again" || v.Detail == "" {
 			t.Fatal(v)
 		}
-		if !back {
-			s.answers <- ""
-		}
-		select {
-		case p := <-done:
-			if back != (p != nil) || back && p.key != mine {
-				t.Fatal(back, p)
-			}
-		case <-time.After(20 * time.Second):
-			t.Fatal("still shows the QR code", back)
+		if i == 0 {
+			s.answers <- other.URL
+		} else if !strings.Contains(v.Detail, "isn't linked") {
+			t.Fatal(v)
 		}
 	}
 }
