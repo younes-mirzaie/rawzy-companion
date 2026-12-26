@@ -8,6 +8,7 @@ import ServiceManagement
 struct Page: Decodable {
     var title = "Starting"
     var detail = ""
+    var state = ""
     var busy = true
     var progress = -1.0
     var ask = ""
@@ -168,7 +169,7 @@ final class Core: ObservableObject {
 
     private func stopped() {
         guard !page.restart else { return }
-        page = Page(title: "Rawzy Companion stopped", detail: "Quit and reopen it.", busy: false,
+        page = Page(title: "Rawzy Companion stopped", detail: "Quit and reopen it.", state: "problem", busy: false,
                     folder: page.folder, phones: page.phones, updates: page.updates, background: page.background, version: page.version)
     }
 

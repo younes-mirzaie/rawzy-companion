@@ -24,6 +24,7 @@ var version = "0.0.0"
 type view struct {
 	Title      string     `json:"title"`
 	Detail     string     `json:"detail"`
+	State      string     `json:"state"`      // the picture: "done", "problem", "phone" or empty
 	Busy       bool       `json:"busy"`       // working, with no known end
 	Progress   float64    `json:"progress"`   // 0 to 1 while copying, otherwise -1
 	Ask        string     `json:"ask"`        // label of a text box to show, or empty

@@ -10,11 +10,11 @@ struct RawPhotosSync: App {
 
     var body: some Scene {
         Window("Rawzy Companion", id: "main") {
-            Content(core: core)
+            Content(core: core).tint(.rawzy)
         }
         .windowResizability(.contentSize)
         Settings {
-            Options(core: core)
+            Options(core: core).tint(.rawzy)
         }
         MenuBarExtra("Rawzy Companion", systemImage: "photo.on.rectangle.angled",
                      isInserted: Binding(get: { core.page.background }, set: { _ in })) {
@@ -55,7 +55,7 @@ struct MenuItems: View {
     var body: some View {
         Text(core.page.title)
         if !core.page.button.isEmpty && core.page.ask.isEmpty && !core.page.pick {
-            Button(core.page.button) { core.reply("") }
+            Button(core.page.button.capitalized) { core.reply("") }
         }
         Divider()
         Button("Open Rawzy Companion") {
@@ -67,6 +67,11 @@ struct MenuItems: View {
     }
 }
 
+extension Color {
+    /// Rawzy's red, also when another accent color is chosen in System Settings.
+    static let rawzy = Color("AccentColor")
+}
+
 struct Content: View {
     @ObservedObject var core: Core
     @State private var answer = ""
@@ -74,75 +79,124 @@ struct Content: View {
 
     var body: some View {
         let page = core.page
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
+        VStack(spacing: 20) {
+            Spacer(minLength: 0)
+            if let code = page.qr.flatMap(NSImage.init(data:)) {
+                Image(nsImage: code).resizable().interpolation(.none)
+                    .frame(width: 200, height: 200)
+                    .background(.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .accessibilityLabel("QR code for the phone")
+            } else {
+                Image(systemName: symbol(page)).font(.system(size: 44))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(page.state == "problem" ? Color.orange : .rawzy)
+                    .frame(height: 52)
+                    .accessibilityHidden(true)
+            }
+            VStack(spacing: 6) {
                 Text(page.title).font(.title2.weight(.semibold))
                 if !page.detail.isEmpty {
-                    Text(page.detail).foregroundStyle(.secondary).textSelection(.enabled)
+                    Text(page.detail).foregroundStyle(.secondary).monospacedDigit().textSelection(.enabled)
                 }
             }
+            .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             if page.busy {
-                ProgressView().progressViewStyle(.linear)
+                ProgressView().progressViewStyle(.linear).frame(width: 280)
             } else if page.progress >= 0 {
-                ProgressView(value: min(page.progress, 1))
+                ProgressView(value: min(page.progress, 1)).frame(width: 280)
             }
-            HStack(alignment: .top, spacing: 20) {
-                if let code = page.qr.flatMap(NSImage.init(data:)) {
-                    Image(nsImage: code).resizable().interpolation(.none)
-                        .frame(width: 176, height: 176)
-                        .background(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                        .accessibilityLabel("QR code for the phone")
-                }
-                VStack(alignment: .leading, spacing: 16) {
-                    if !page.ask.isEmpty {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(page.ask)
-                            TextField(page.ask, text: $answer, prompt: Text(page.hint))
-                                .textFieldStyle(.roundedBorder)
-                                .labelsHidden()
-                                .frame(maxWidth: 280)
-                                .focused($typing)
-                            if !page.error.isEmpty {
-                                Text(page.error).font(.callout).foregroundStyle(.red)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                    }
-                    if !page.place.isEmpty {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Photo folder")
-                            Text(page.place).font(.callout).foregroundStyle(.secondary)
-                                .lineLimit(2).truncationMode(.middle).help(page.place)
-                            Button("Change…") { core.choosePlace() }.accessibilityLabel("Change the photo folder")
-                        }
-                    }
-                    if !page.button.isEmpty {
-                        Button(page.button) {
-                            if page.pick { core.chooseFolder() } else { core.reply(page.ask.isEmpty ? "" : answer) }
-                        }
-                        .keyboardShortcut(.defaultAction)
-                    }
-                }
-            }
+            if !page.ask.isEmpty { questions(page) }
+            if !page.button.isEmpty { button(page) }
             Spacer(minLength: 0)
-            HStack {
-                if !page.folder.isEmpty {
-                    Text("Folder: \(FileManager.default.displayName(atPath: page.folder))")
-                        .lineLimit(1).truncationMode(.middle).help(page.folder)
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                SettingsButton()
+            if !page.folder.isEmpty {
+                Label(FileManager.default.displayName(atPath: page.folder), systemImage: "folder")
+                    .lineLimit(1).truncationMode(.middle).help(page.folder)
+                    .font(.callout).foregroundStyle(.secondary)
+                    .accessibilityLabel("Photo folder: \(FileManager.default.displayName(atPath: page.folder))")
             }
         }
         .padding(20)
-        .frame(width: 460, height: 380, alignment: .topLeading)
+        .frame(width: 480, height: 420)
+        .toolbar { SettingsButton() }
         .onChange(of: page.ask) { _ in
             answer = core.page.answer
             typing = !core.page.place.isEmpty
         }
+    }
+
+    private func symbol(_ page: Page) -> String {
+        if page.pick { return "folder" }
+        switch page.state {
+        case "done": return "checkmark.circle.fill"
+        case "problem": return "exclamationmark.triangle.fill"
+        case "phone": return "iphone"
+        default: return "arrow.triangle.2.circlepath"
+        }
+    }
+
+    private func questions(_ page: Page) -> some View {
+        Form {
+            Section {
+                TextField(page.ask, text: $answer, prompt: Text(page.hint)).focused($typing)
+                if !page.place.isEmpty {
+                    Row(name: "Photo folder", value: page.place) {
+                        Button("Change…") { core.choosePlace() }.accessibilityLabel("Change the photo folder")
+                    }
+                }
+            } footer: {
+                if !page.error.isEmpty { Problem(text: page.error) }
+            }
+        }
+        .formStyle(.grouped)
+        .scrollDisabled(true)
+        .scrollContentBackground(.hidden)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, -20)  // the form brings its own margins
+    }
+
+    @ViewBuilder private func button(_ page: Page) -> some View {
+        if page.qr != nil {
+            Button(page.button.capitalized) { core.reply("") }
+                .controlSize(.large).keyboardShortcut(.cancelAction)
+        } else {
+            Button(page.button.capitalized + (page.pick ? "…" : "")) {
+                if page.pick { core.chooseFolder() } else { core.reply(page.ask.isEmpty ? "" : answer) }
+            }
+            .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
+        }
+    }
+}
+
+/// A name with its value below and buttons beside it. LabeledContent would have VoiceOver call the
+/// button by the row's name.
+struct Row<Buttons: View>: View {
+    let name, value: String
+    var error = ""
+    @ViewBuilder let buttons: Buttons
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                Text(value).font(.subheadline).foregroundStyle(.secondary)
+                    .lineLimit(2).truncationMode(.middle).help(value)
+                if !error.isEmpty { Problem(text: error) }
+            }
+            Spacer()
+            buttons
+        }
+    }
+}
+
+/// Has a symbol, because red alone is also the accent color.
+struct Problem: View {
+    let text: String
+
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.triangle.fill").font(.subheadline).foregroundStyle(.red)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -155,10 +209,10 @@ struct SettingsButton: View {
                 Button { NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) } label: { label }
             }
         }
-        .buttonStyle(.borderless).help("Settings")
+        .help("Settings")
     }
 
-    private var label: some View { Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly) }
+    private var label: some View { Label("Settings", systemImage: "gearshape") }
 }
 
 struct Options: View {
@@ -171,23 +225,25 @@ struct Options: View {
         Form {
             Section {
                 if page.phones.isEmpty {  // each phone has its own folder
-                    row("Photo folder", page.folder.isEmpty ? "None" : page.folder) {
+                    Row(name: "Photo folder", value: page.folder.isEmpty ? "None" : page.folder) {
                         Button("Change…") { core.chooseFolder() }.accessibilityLabel("Change the photo folder")
                     }
                 }
                 ForEach(page.phones) { phone in
-                    row(phone.name, phone.folder, error: phone.error) {
+                    Row(name: phone.name, value: phone.folder, error: phone.error) {
                         Button("Change Folder…") { core.chooseFolder(for: phone) }.accessibilityLabel("Change the folder for \(phone.name)")
                         Button { unlinking = phone } label: { Image(systemName: "minus.circle") }
                             .buttonStyle(.borderless).help("Unlink").accessibilityLabel("Unlink \(phone.name)")
                     }
                 }
                 if !page.phones.isEmpty {
-                    Button("Link another phone") {
+                    Button("Link Another Phone") {
                         core.linkAnother()
                         openWindow(id: "main")  // it shows the QR code
                     }
                 }
+            }
+            Section {
                 Toggle("Automatic updates", isOn: Binding(get: { page.updates }, set: { core.setUpdates($0) }))
                 Toggle(isOn: Binding(get: { page.background }, set: { core.setBackground($0) })) {
                     Text("Background sync")
@@ -213,19 +269,6 @@ struct Options: View {
             Button("Unlink", role: .destructive) { core.unlink(phone) }
         } message: { _ in
             Text("Copied photos stay. Unlink on the phone too.")
-        }
-    }
-
-    /// Like LabeledContent, which would have VoiceOver call the button by the row's name.
-    private func row(_ name: String, _ value: String, error: String = "", @ViewBuilder button: () -> some View) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name)
-                Text(value).font(.subheadline).foregroundStyle(.secondary)
-                if !error.isEmpty { Text(error).font(.subheadline).foregroundStyle(.red) }
-            }
-            Spacer()
-            button()
         }
     }
 }
