@@ -125,6 +125,11 @@
                     </StackPanel>
                     <ToggleSwitch x:Name="AtStartup" Grid.Column="2" MinWidth="0" Toggled="AtStartup_Toggled" AutomationProperties.Name="Run at startup" />
                 </Grid>
+                <Grid Style="{StaticResource Card}" ColumnDefinitions="Auto,*,Auto">
+                    <FontIcon Glyph="&#xEA8F;" FontSize="20" AutomationProperties.AccessibilityView="Raw" />
+                    <TextBlock Grid.Column="1" Text="Notifications" VerticalAlignment="Center" />
+                    <ToggleSwitch x:Name="Notes" Grid.Column="2" MinWidth="0" Toggled="Notes_Toggled" AutomationProperties.Name="Notifications" />
+                </Grid>
                 <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="8" Margin="0,8,0,0">
                     <TextBlock x:Name="VersionText" VerticalAlignment="Center" Style="{StaticResource Note}" />
                     <HyperlinkButton Grid.Column="1" Content="Source code (MPL 2.0)" FontSize="12" Padding="4,2"

@@ -377,6 +377,11 @@ func (s *screen) keep(p *phone) *phone {
 			s.confirm(l.mark())
 		}
 	}
+	for _, l := range s.cfg.phones() {
+		if l.Key == p.key {
+			p.wake = l.Wake // it can have been turned on meanwhile
+		}
+	}
 	return p
 }
 
@@ -384,7 +389,10 @@ func (s *screen) keep(p *phone) *phone {
 // copied there.
 func (s *screen) confirm(mark string) {
 	v := view{Title: "Phone linked", State: "done", Ask: "Name", Hint: "Phone", Button: "Start syncing"}
-	for {
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	called, turned := calls(ctx, slices.DeleteFunc(s.cfg.phones(), func(l linked) bool { return l.mark() != mark }))
+	for show := true; ; {
 		phones := s.cfg.phones()
 		i := slices.IndexFunc(phones, func(l linked) bool { return l.mark() == mark })
 		if i < 0 {
@@ -394,10 +402,18 @@ func (s *screen) confirm(mark string) {
 		if phones[i].Called != "" {
 			v.Answer = phones[i].Called
 		}
-		s.put(v)
+		if show {
+			s.put(v)
+		}
+		show = false
 		select {
+		case <-called: // it syncs once this is answered
+		case p := <-turned:
+			s.cfg.remember(p)
+			s.again()
+			s.offer(p)
 		case folder := <-s.places:
-			v.Error = ""
+			v.Error, show = "", true
 			if user := s.cfg.setFolder(mark, folder); user != "" {
 				v.Error = user + " already uses that folder."
 			}

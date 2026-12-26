@@ -19,7 +19,7 @@ func TestSettingsAreKept(t *testing.T) {
 		t.Setenv(v, home)
 	}
 	c := loadConfig()
-	if phones, updates, _, _ := c.shown(); len(phones) != 0 || !updates {
+	if phones, updates, _, _, _ := c.shown(); len(phones) != 0 || !updates {
 		t.Fatalf("new settings show %v, %v", phones, updates)
 	}
 	if err := c.change(func() {
@@ -27,11 +27,11 @@ func TestSettingsAreKept(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if phones, updates, _, _ := loadConfig().shown(); len(phones) != 1 || phones[0].Name != "Lumia" || updates {
+	if phones, updates, _, _, _ := loadConfig().shown(); len(phones) != 1 || phones[0].Name != "Lumia" || updates {
 		t.Fatalf("kept settings show %v, %v", phones, updates)
 	}
 	c.forget(linked{Key: "secret"}.mark())
-	if phones, updates, _, _ := loadConfig().shown(); len(phones) != 0 || updates {
+	if phones, updates, _, _, _ := loadConfig().shown(); len(phones) != 0 || updates {
 		t.Fatalf("after unlinking, the settings show %v, %v", phones, updates)
 	}
 }
@@ -109,7 +109,7 @@ func TestLinkWithoutAKey(t *testing.T) {
 	if len(c.phones()) != 2 || len(there) != 1 || there[0].key != mine || len(missing) != 1 {
 		t.Fatal(c.phones(), there, missing)
 	}
-	rows, _, _, _ := c.shown()
+	rows, _, _, _, _ := c.shown()
 	c.forget(rows[0].ID)
 	if p := loadConfig().phones(); len(p) != 1 || p[0].Name != "iPhone 13" {
 		t.Fatal(p)

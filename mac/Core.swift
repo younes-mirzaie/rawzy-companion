@@ -26,6 +26,7 @@ struct Page: Decodable {
     var updates = true
     var background = false
     var startup = false
+    var notify = true
     /// To show as a notification, once.
     var note = ""
     var direct = false
@@ -50,12 +51,14 @@ final class Core: ObservableObject {
             bell.offer(page.bells ?? [], ring: page.ring ?? [])
             stayAwake()
             startAtLogin()
-            if page.background { notify(page.note) }
+            if page.background && page.notify { tell(page.note == oldValue.note ? "" : page.note) }
             Core.inBackground = page.background
             if Core.startedHidden && !page.background && !Delegate.hasWindow { NSApp.terminate(nil) }  // it was turned off
         }
     }
     @Published private(set) var loginRefused = false
+    /// The person didn't let macOS show notifications.
+    @Published private(set) var notesRefused = false
     /// Keeps running without a window.
     private(set) static var inBackground = startedHidden
     /// Opened by macOS at login, or by an update while there was no window.
@@ -145,11 +148,13 @@ final class Core: ObservableObject {
     }
 
     /// Says what was copied, unless the window shows it. The first time, macOS asks whether Rawzy may.
-    private func notify(_ note: String) {
+    private func tell(_ note: String) {
         let center = UNUserNotificationCenter.current()
         if !asked {
             asked = true
-            center.requestAuthorization(options: .alert) { _, _ in }
+            center.requestAuthorization(options: .alert) { [weak self] allowed, _ in
+                Task { @MainActor in self?.notesRefused = !allowed }
+            }
         }
         guard !note.isEmpty, !(NSApp.isActive && Delegate.hasWindow) else { return }
         let content = UNMutableNotificationContent()
@@ -179,6 +184,12 @@ final class Core: ObservableObject {
     func setStartup(_ on: Bool) {
         page.startup = on
         send(["startup": on])
+    }
+
+    func setNotify(_ on: Bool) {
+        if on { asked = false }  // it may be allowed by now
+        page.notify = on
+        send(["notify": on])
     }
 
     private func send<T: Encodable>(_ message: [String: T]) {
@@ -217,7 +228,7 @@ final class Core: ObservableObject {
         let old = process
         run += 1
         let run = run
-        page = Page(folder: page.folder, phones: page.phones, updates: page.updates, background: page.background, startup: page.startup, version: page.version)
+        page = Page(folder: page.folder, phones: page.phones, updates: page.updates, background: page.background, startup: page.startup, notify: page.notify, version: page.version)
         try? answers.fileHandleForWriting.close()  // it removes a half copied photo, then ends
         Task {
             await Task.detached { if old.isRunning { old.waitUntilExit() } }.value
@@ -247,7 +258,7 @@ final class Core: ObservableObject {
     private func stopped() {
         guard !page.restart else { return }
         page = Page(title: "Rawzy Companion stopped", detail: "Quit and reopen it.", state: "problem", busy: false,
-                    folder: page.folder, phones: page.phones, updates: page.updates, background: page.background, startup: page.startup, version: page.version)
+                    folder: page.folder, phones: page.phones, updates: page.updates, background: page.background, startup: page.startup, notify: page.notify, version: page.version)
     }
 
     /// The app's own place. macOS runs a downloaded app from a hidden copy until it is allowed or

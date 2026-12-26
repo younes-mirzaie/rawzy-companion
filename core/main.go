@@ -41,6 +41,7 @@ type view struct {
 	Updates    bool       `json:"updates"`    // it updates itself
 	Background bool       `json:"background"` // it keeps running and syncs by itself
 	Startup    bool       `json:"startup"`    // the window has the system open it at login
+	Notify     bool       `json:"notify"`     // it says what was copied in the background
 	Note       string     `json:"note"`       // a notification to show, once
 	Direct     bool       `json:"direct"`     // the window should look for direct links to phones
 	Bells      []string   `json:"bells"`      // Bluetooth services to offer (bell.go)
@@ -95,8 +96,11 @@ func (s *screen) put(v view) {
 func (s *screen) again() {
 	v := s.last
 	v.Version, v.Direct, v.Bells, v.Ring = version, s.direct, s.cfg.bells(), s.ringing
-	v.Phones, v.Updates, v.Background, v.Startup = s.cfg.shown()
-	v.Note, s.note = s.note, ""
+	v.Phones, v.Updates, v.Background, v.Startup, v.Notify = s.cfg.shown()
+	if v.Notify {
+		v.Note = s.note
+	}
+	s.note = ""
 	switch len(v.Phones) {
 	case 0:
 		v.Folder = s.cfg.base
@@ -216,7 +220,7 @@ func main() {
 				Direct     string // the address of a direct link
 				Bell, Says string // a Bluetooth service, and what there is to say about it (bell.go)
 				// a setting that was changed
-				Updates, Background, Startup *bool
+				Updates, Background, Startup, Notify *bool
 			}
 			if json.Unmarshal(in.Bytes(), &m) != nil {
 				continue
@@ -234,6 +238,8 @@ func main() {
 				cfg.change(func() { cfg.NoUpdates = !*m.Updates })
 			} else if m.Startup != nil {
 				cfg.change(func() { cfg.NoStartup = !*m.Startup })
+			} else if m.Notify != nil {
+				cfg.change(func() { cfg.NoNotes = !*m.Notify })
 			} else if m.Background != nil {
 				cfg.change(func() { cfg.Background = *m.Background })
 				select {
@@ -284,7 +290,7 @@ func main() {
 
 // update doesn't return when there was an update: the window starts the new version.
 func (s *screen) update(app string) {
-	if _, on, _, _ := s.cfg.shown(); on && update(app, s) {
+	if _, on, _, _, _ := s.cfg.shown(); on && update(app, s) {
 		s.put(view{Title: "Updated", Busy: true, Progress: -1, Restart: true})
 		select {}
 	}
