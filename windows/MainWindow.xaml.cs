@@ -88,8 +88,8 @@ public sealed partial class MainWindow : Window
         catch (Exception e) when (e is UnauthorizedAccessException or IOException) { }   // a managed PC may not allow it
     }
 
-    void ShowTip() => Tip.Text = _bell.Works ? "For best results, turn both on, and Background Sync on the iPhone."
-        : "Background sync with an iPhone is less reliable without Bluetooth.";
+    void ShowTip() => Tip.Text = _bell.Works ? "Turn it on in Rawzy on your phone too."
+        : "Less reliable with an iPhone without Bluetooth.";
 
     void Start(params string[] change)
     {
@@ -168,7 +168,8 @@ public sealed partial class MainWindow : Window
         Code.Visibility = Seen(v.Qr != null);
         if (v.Qr != null) ShowCode(v.Qr);
         ShowSymbol(v);
-        Place.Visibility = Seen(v.Place != "");
+        if (Choice.Visibility == Visibility.Collapsed) BackgroundChoice.IsOn = v.Background;
+        Place.Visibility = Choice.Visibility = Seen(v.Place != "");
         PlacePath.Text = v.Place;
         Go.Content = v.Button;
         Go.Visibility = Seen(v.Button != "");
@@ -372,11 +373,21 @@ public sealed partial class MainWindow : Window
     void InBackground_Toggled(object sender, RoutedEventArgs e)
     {
         if (Settings.Visibility == Visibility.Collapsed) return;   // Show set it
-        _view = _view with { Background = InBackground.IsOn };
-        _core?.SetBackground(InBackground.IsOn);
-        StayInBackground(InBackground.IsOn);
+        SetBackground(InBackground.IsOn);
         AtStartup.IsEnabled = InBackground.IsOn;
         if (!InBackground.IsOn) AtStartup.IsOn = false;
+    }
+
+    void BackgroundChoice_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (BackgroundChoice.IsOn != _view.Background) SetBackground(BackgroundChoice.IsOn);   // otherwise Show set it
+    }
+
+    void SetBackground(bool on)
+    {
+        _view = _view with { Background = on };
+        _core?.SetBackground(on);
+        StayInBackground(on);
     }
 
     void AtStartup_Toggled(object sender, RoutedEventArgs e)

@@ -13,19 +13,20 @@ import (
 // how often to try a phone that isn't there. It gives up soon after its sync button was tapped.
 var knockEvery = 3 * time.Second
 
-// calls gives a phone whose sync button is tapped, until ctx ends. This side keeps a request open
+// calls gives a phone whose sync button is tapped, until ctx ends, and those on which syncing in the
+// background was turned on or off. This side keeps a request open
 // for that, so that nothing here has to be open to the network.
-func calls(ctx context.Context, phones []linked) <-chan *phone {
-	called := make(chan *phone)
+func calls(ctx context.Context, phones []linked) (called, turned chan *phone) {
+	called, turned = make(chan *phone), make(chan *phone)
 	for _, l := range phones {
 		if l.Waits {
-			go l.wait(ctx, called)
+			go l.wait(ctx, called, turned)
 		}
 	}
-	return called
+	return called, turned
 }
 
-func (l linked) wait(ctx context.Context, called chan<- *phone) {
+func (l linked) wait(ctx context.Context, called, turned chan<- *phone) {
 	for ctx.Err() == nil {
 		began := time.Now()
 		ask, done := context.WithTimeout(ctx, knockEvery)
@@ -34,6 +35,13 @@ func (l linked) wait(ctx context.Context, called chan<- *phone) {
 		if err == nil && p.known {
 			if !p.waits {
 				return
+			}
+			if p.wake != l.Wake {
+				l.Wake = p.wake
+				select {
+				case turned <- p:
+				case <-ctx.Done():
+				}
 			}
 			if p.tapped(ctx) {
 				select {

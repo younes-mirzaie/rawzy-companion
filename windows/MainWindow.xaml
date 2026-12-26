@@ -72,6 +72,13 @@
                         </StackPanel>
                         <Button Grid.Column="1" Content="Change" Click="ChangePlace_Click" AutomationProperties.Name="Change the photo folder" />
                     </Grid>
+                    <Grid x:Name="Choice" Style="{StaticResource Card}" ColumnDefinitions="*,Auto">
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Sync in the background" />
+                            <TextBlock Text="Uses Bluetooth to wake Rawzy on an iPhone." TextWrapping="Wrap" Style="{StaticResource Note}" />
+                        </StackPanel>
+                        <ToggleSwitch x:Name="BackgroundChoice" Grid.Column="1" MinWidth="0" Toggled="BackgroundChoice_Toggled" AutomationProperties.Name="Sync in the background" />
+                    </Grid>
                     <Button x:Name="Go" MinWidth="120" HorizontalAlignment="Center" Click="Go_Click" />
                 </StackPanel>
             </Grid>
@@ -104,15 +111,20 @@
                 </Grid>
                 <Grid Style="{StaticResource Card}" ColumnDefinitions="Auto,*,Auto">
                     <FontIcon Glyph="&#xE753;" FontSize="20" AutomationProperties.AccessibilityView="Raw" />
-                    <TextBlock Grid.Column="1" Text="Background sync" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Background sync" />
+                        <TextBlock x:Name="Tip" Style="{StaticResource Note}" TextWrapping="Wrap" />
+                    </StackPanel>
                     <ToggleSwitch x:Name="InBackground" Grid.Column="2" MinWidth="0" Toggled="InBackground_Toggled" AutomationProperties.Name="Background sync" />
                 </Grid>
                 <Grid Style="{StaticResource Card}" ColumnDefinitions="Auto,*,Auto">
                     <FontIcon Glyph="&#xE7E8;" FontSize="20" AutomationProperties.AccessibilityView="Raw" />
-                    <TextBlock Grid.Column="1" Text="Run at startup" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Run at startup" />
+                        <TextBlock Text="Keeps your phone synced after you restart this PC." Style="{StaticResource Note}" TextWrapping="Wrap" />
+                    </StackPanel>
                     <ToggleSwitch x:Name="AtStartup" Grid.Column="2" MinWidth="0" Toggled="AtStartup_Toggled" AutomationProperties.Name="Run at startup" />
                 </Grid>
-                <TextBlock x:Name="Tip" Style="{StaticResource Note}" TextWrapping="Wrap" Margin="0,4,0,0" />
                 <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="8" Margin="0,8,0,0">
                     <TextBlock x:Name="VersionText" VerticalAlignment="Center" Style="{StaticResource Note}" />
                     <HyperlinkButton Grid.Column="1" Content="Source code (MPL 2.0)" FontSize="12" Padding="4,2"

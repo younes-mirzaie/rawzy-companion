@@ -62,12 +62,42 @@ func stops(err error) bool {
 	return phoneLeft(err) || errors.Is(err, errPair) || errors.Is(err, errOther) || errors.As(err, &drive)
 }
 
-// syncTo copies every photo whose name isn't in the folder yet and returns how many it copied. One
+// tally counts photos and videos apart.
+type tally struct{ photos, videos int }
+
+func (t *tally) add(name string, n int) {
+	if ext := filepath.Ext(name); strings.EqualFold(ext, ".mov") || strings.EqualFold(ext, ".mp4") {
+		t.videos += n
+	} else {
+		t.photos += n
+	}
+}
+
+func (t *tally) join(o tally) { t.photos, t.videos = t.photos+o.photos, t.videos+o.videos }
+
+// String is like 2 photos and 1 video, and empty for none.
+func (t tally) String() string {
+	var parts []string
+	for _, p := range []struct {
+		n    int
+		what string
+	}{{t.photos, "photo"}, {t.videos, "video"}} {
+		if p.n > 1 {
+			p.what += "s"
+		}
+		if p.n > 0 {
+			parts = append(parts, fmt.Sprint(p.n, " ", p.what))
+		}
+	}
+	return strings.Join(parts, " and ")
+}
+
+// syncTo copies every photo whose name isn't in the folder yet and returns what it copied. One
 // that can't be copied doesn't hold up the others; the error is a leftOut then. A
 // file that is there stays as it is whatever its size, because photo editors write their changes
 // into DNG files. A phone that clears copied photos is then told which ones are here exactly. When there
 // is much to copy, faster, if there is one, may move the phone to a direct link.
-func syncTo(folder string, p *phone, photos []photo, faster func(wait time.Duration) bool, show func(progress)) (int, error) {
+func syncTo(folder string, p *phone, photos []photo, faster func(wait time.Duration) bool, show func(progress)) (tally, error) {
 	var todo, unproven []photo
 	out := &leftOut{}
 	leave := func(why error) {
@@ -87,7 +117,7 @@ func syncTo(folder string, p *phone, photos []photo, faster func(wait time.Durat
 			}
 			continue
 		} else if !os.IsNotExist(err) {
-			return 0, errors.New("can't read the photo folder. Choose another in Settings")
+			return tally{}, errors.New("can't read the photo folder. Choose another in Settings")
 		}
 		// a second one would replace the first, which the phone may have cleared by then
 		if name := strings.ToLower(ph.Name); names[name] {
@@ -100,7 +130,7 @@ func syncTo(folder string, p *phone, photos []photo, faster func(wait time.Durat
 		at.total += ph.Size
 	}
 	at.count = len(todo)
-	copied := 0
+	var copied tally
 	last, tried := time.Time{}, time.Time{}
 	for i, ph := range todo {
 		if faster != nil && p.wifi == "" && at.total-at.done > worthDirect && time.Since(tried) > time.Minute {
@@ -120,12 +150,12 @@ func syncTo(folder string, p *phone, photos []photo, faster func(wait time.Durat
 			})
 		})
 		if err == nil {
-			copied++
+			copied.add(ph.Name, 1)
 			if ph.Copied != nil {
 				to := filepath.Join(folder, ph.Name)
 				if err = p.orWifi(func() error { return p.prove(ph, to) }); errors.Is(err, errDiffers) {
 					os.Remove(to) // made a moment ago and damaged; the next sync copies it again
-					copied--
+					copied.add(ph.Name, -1)
 				} else if err != nil && !stops(err) {
 					err = nil // the copy is good, and the photo stays on the phone
 				}

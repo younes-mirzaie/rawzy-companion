@@ -24,6 +24,7 @@ import (
 type bells struct {
 	mu     sync.Mutex
 	near   map[string]bool // the phones that hear theirs, by key
+	there  map[string]bool // the phones whose bell the window offers
 	pushed pushed
 	came   chan struct{} // holds one when there is something in pushed
 }
@@ -57,10 +58,11 @@ func (l linked) bell() string {
 	return fmt.Sprintf("%X-%X-%X-%X-%X", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
-// bells are those of the linked phones that listen for one.
+// bells are those of the linked phones that listen for one. The system may ask whether this app can use
+// Bluetooth, so that waits until the person wants syncing in the background, here or on the phone.
 func (c *config) bells() (l []string) {
 	for _, p := range c.phones() {
-		if p.Bell {
+		if p.Bell && !p.New && (c.watching() || p.Wake) {
 			l = append(l, p.bell())
 		}
 	}
@@ -69,7 +71,7 @@ func (c *config) bells() (l []string) {
 
 // hear takes what the window says about a bell: "near" when its phone began to listen, "gone", or
 // "called" when the sync button on the phone was tapped. "at" and an address is where the phone is on
-// the Wi-Fi, which is only a place to look: whether it is the phone, hello tells.
+// the Wi-Fi. "offered" is that the window has it now. The address is only a place to look: whether it is the phone, hello tells.
 func (s *screen) hear(what, bell string) {
 	phones := s.cfg.phones()
 	i := slices.IndexFunc(phones, func(l linked) bool { return l.bell() == bell })
@@ -86,7 +88,12 @@ func (s *screen) hear(what, bell string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.near == nil {
-		b.near = map[string]bool{}
+		b.near, b.there = map[string]bool{}, map[string]bool{}
+	}
+	if what == "offered" {
+		b.there[key] = true
+		go (&phone{base: "http://" + phones[i].Address, key: key}).ready()
+		return
 	}
 	b.near[key] = what != "gone"
 	if what == "gone" {
@@ -104,6 +111,16 @@ func (b *bells) hears(key string) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.near[key]
+}
+
+// offer tells a phone that doesn't hear its bell yet that it is there.
+func (s *screen) offer(p *phone) {
+	b := &s.bells
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if p.wake && b.there[p.key] && !b.near[p.key] {
+		go p.ready()
+	}
 }
 
 func (b *bells) take() (p pushed) {
