@@ -358,7 +358,7 @@ func unfound(phones []linked, stranger bool) view {
 	}
 	switch {
 	case stranger:
-		v.State, v.Detail = "problem", "Rawzy is on a phone here that isn't linked to this computer. If it's yours, link it again in Settings."
+		v.State, v.Detail = "problem", "Rawzy is on a phone here that isn't linked to this computer. If it's yours, unlink it in Settings and link it again."
 	case offline():
 		v.Title, v.State, v.Detail = "No network", "problem", noNetwork
 	}

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -89,9 +90,9 @@ func TestSeveralPhones(t *testing.T) {
 	}
 }
 
-// Phones that were linked before syncing was encrypted don't sync, but keep their name and folder when
-// they are linked again, also at another address.
-func TestLinkedBeforeEncryption(t *testing.T) {
+// A link from before syncing was encrypted has no key. It stays until the person removes it, and
+// doesn't bring up the QR code or keep others from syncing.
+func TestLinkWithoutAKey(t *testing.T) {
 	home := t.TempDir()
 	for _, v := range []string{"XDG_CONFIG_HOME", "AppData", "HOME"} {
 		t.Setenv(v, home)
@@ -99,22 +100,19 @@ func TestLinkedBeforeEncryption(t *testing.T) {
 	path, _ := configPath()
 	os.MkdirAll(filepath.Dir(path), 0o700)
 	os.WriteFile(path, []byte(`{"phones":[{"address":"192.168.1.20:8096","token":"a","name":"Lumia"},
-		{"address":"192.168.1.30:8096","token":"b","name":"iPhone 13","called":"Mine","folder":"iPhone"}],"background":true}`), 0o600)
+		{"address":"192.168.1.30:8096","token":"b","name":"iPhone 13"}]}`), 0o600)
 	c := loadConfig()
+	phone := newPhone(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("{}")) })
+	defer phone.Close()
+	dead := linked{Address: strings.TrimPrefix(phone.URL, "http://")}
+	there, missing := lastKnown([]linked{dead, {Address: dead.Address, Key: mine}}, time.Second)
+	if len(c.phones()) != 2 || len(there) != 1 || there[0].key != mine || len(missing) != 1 {
+		t.Fatal(c.phones(), there, missing)
+	}
 	rows, _, _, _ := c.shown()
-	if len(c.phones()) != 0 || c.watching() || len(rows) != 2 || rows[0].ID == rows[1].ID {
-		t.Fatal(c.phones(), rows)
-	}
-	c.remember(&phone{base: "http://192.168.1.99:8096", key: "new", name: "iPhone 13"})
-	if p := c.phones(); len(p) != 1 || p[0].name() != "Mine" || p[0].Folder != "iPhone" || p[0].Key != "new" || p[0].New {
+	c.forget(rows[0].ID)
+	if p := loadConfig().phones(); len(p) != 1 || p[0].Name != "iPhone 13" {
 		t.Fatal(p)
-	}
-	c.remember(&phone{base: "http://192.168.1.20:8096", key: "new2", name: "Lumia 950"})
-	if p := loadConfig().phones(); len(p) != 2 || p[0].Name != "Lumia 950" || p[0].Folder != "" {
-		t.Fatal(p)
-	}
-	if b, _ := os.ReadFile(path); strings.Contains(string(b), "token") {
-		t.Fatal("kept an old key")
 	}
 }
 

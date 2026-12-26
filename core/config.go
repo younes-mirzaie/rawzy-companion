@@ -21,7 +21,7 @@ type linked struct {
 	Address string    `json:"address"`      // where it was last
 	ID      string    `json:"id,omitempty"` // its own number, the same when it is linked again; empty when it doesn't say
 	at      string    // where it says it is now, over Bluetooth
-	Key     string    `json:"key"`              // from the QR code; empty when it was linked before syncing was encrypted
+	Key     string    `json:"key"`              // from the QR code; empty in a link from before 0.12, which can only be removed
 	Name    string    `json:"name,omitempty"`   // what it calls itself; empty when it doesn't say
 	Called  string    `json:"called,omitempty"` // the person's own name for it
 	Folder  string    `json:"folder,omitempty"` // a whole path when it was chosen; otherwise inside the photo folder, or empty for that itself
@@ -117,7 +117,6 @@ func (c *config) known(p *phone, address string) *linked {
 		func(l linked) bool {
 			return l.Address == address && strings.HasPrefix(p.name, l.Name) && (l.ID == "" || p.id == "")
 		},
-		func(l linked) bool { return l.Key == "" && strings.HasPrefix(p.name, l.Name) },
 	} {
 		if i := slices.IndexFunc(c.Phones, same); i >= 0 {
 			return &c.Phones[i]
@@ -134,7 +133,7 @@ func (c *config) remember(p *phone) {
 	address := strings.TrimPrefix(p.base, "http://")
 	if l := c.known(p, address); l != nil {
 		if l.Key != p.key || l.Address != address || p.name != "" && l.Name != p.name || l.Waits != p.waits || l.Bell != p.bell || p.id != "" && l.ID != p.id {
-			if l.Key != "" && l.Key != p.key && (l.ID == "" || l.ID != p.id) {
+			if l.Key != p.key && (l.ID == "" || l.ID != p.id) {
 				l.New = true // the person confirms that this name and folder are for this phone
 			}
 			l.Address, l.Key, l.Waits, l.Bell = address, p.key, p.waits, p.bell
@@ -207,11 +206,11 @@ func (c *config) confirm(mark, name string) {
 	})
 }
 
-// phones are those that can sync.
+// phones are the linked ones.
 func (c *config) phones() []linked {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return slices.DeleteFunc(slices.Clone(c.Phones), func(l linked) bool { return l.Key == "" })
+	return slices.Clone(c.Phones)
 }
 
 // now are the same phones with what is known about them by now.
