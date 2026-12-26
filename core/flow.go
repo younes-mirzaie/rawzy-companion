@@ -75,9 +75,34 @@ func (s *screen) waiting() view {
 		v.Title = "Waiting for your phones"
 	}
 	if !s.synced.IsZero() {
-		v.Detail = "Last sync: " + s.synced.Format("January 2, 3:04 PM")
+		v.Detail = "Last sync: " + ago(s.synced, time.Now())
 	}
 	return v
+}
+
+// ago says when something was, in the words that the iPhone app uses.
+func ago(then, now time.Time) string {
+	age := now.Round(0).Sub(then.Round(0)) // by the clock on the wall, so that sleep counts
+	some := func(n time.Duration, unit string) string {
+		if n == 1 {
+			return "1 " + unit + " ago"
+		}
+		return fmt.Sprintf("%d %ss ago", n, unit)
+	}
+	const day = 24 * time.Hour
+	switch {
+	case age < time.Minute:
+		return "just now"
+	case age < time.Hour:
+		return some(age/time.Minute, "minute")
+	case age < day:
+		return some(age/time.Hour, "hour")
+	case age < 2*day:
+		return "yesterday"
+	case age < 7*day:
+		return some(age/day, "day")
+	}
+	return then.Format("Jan 2, 2006")
 }
 
 // nearby gives those of the phones that answer. It looks through the whole network only when that is

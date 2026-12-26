@@ -131,6 +131,7 @@ public sealed partial class MainWindow : Window
         if (_view.Restart) return;
         v ??= new View("Rawzy Companion stopped", "Quit and reopen it.", State: "problem", Folder: _view.Folder, Phones: _view.Phones, Updates: _view.Updates, Background: _view.Background, Version: _view.Version);
         bool newQuestion = v.Ask != "" && v.Ask != _view.Ask;
+        bool newButton = v.Button != "" && v.Button != _view.Button;   // not when only the time of the last sync changed
         if (v.Restart)
         {
             _view = v;
@@ -180,7 +181,7 @@ public sealed partial class MainWindow : Window
         VersionText.Text = v.Version == "" ? "" : "Version " + v.Version;
         if (newQuestion) Answer.Text = v.Answer;
         if (newQuestion && v.Place != "") { Answer.Focus(FocusState.Programmatic); Answer.SelectAll(); }
-        else if (v.Button != "") Go.Focus(FocusState.Programmatic);
+        else if (newButton) Go.Focus(FocusState.Programmatic);
     }
 
     static Visibility Seen(bool yes) => yes ? Visibility.Visible : Visibility.Collapsed;

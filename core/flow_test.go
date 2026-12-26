@@ -182,3 +182,23 @@ func TestLateAnswer(t *testing.T) {
 	default:
 	}
 }
+
+func TestAgo(t *testing.T) {
+	now := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
+	for age, want := range map[time.Duration]string{
+		-time.Minute:     "just now",
+		59 * time.Second: "just now",
+		time.Minute:      "1 minute ago",
+		59 * time.Minute: "59 minutes ago",
+		time.Hour:        "1 hour ago",
+		23 * time.Hour:   "23 hours ago",
+		24 * time.Hour:   "yesterday",
+		48 * time.Hour:   "2 days ago",
+		167 * time.Hour:  "6 days ago",
+		168 * time.Hour:  "Mar 3, 2026",
+	} {
+		if got := ago(now.Add(-age), now); got != want {
+			t.Errorf("%v: %q, not %q", age, got, want)
+		}
+	}
+}
