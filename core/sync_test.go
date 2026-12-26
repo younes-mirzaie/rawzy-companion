@@ -328,6 +328,7 @@ func TestPhotoFolder(t *testing.T) {
 
 // A phone that clears copied photos hears of exact copies only, whether made now or earlier.
 func TestProvesExactCopies(t *testing.T) {
+	differs = map[string]bool{} // from an earlier run of this test
 	sum := sha256.Sum256([]byte("12345"))
 	var proven, wrong []string
 	s := newPhone(func(w http.ResponseWriter, r *http.Request) {

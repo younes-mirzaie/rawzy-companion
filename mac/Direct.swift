@@ -40,7 +40,7 @@ final class Direct {
             // without naming the interface, macOS picks the normal Wi-Fi
             guard let direct = result.interfaces.first(where: { $0.name.hasPrefix("awdl") }) else { continue }
             doors[result.endpoint] = Door(to: result.endpoint, over: direct) { [weak self] port in
-                DispatchQueue.main.async { self?.found("127.0.0.1:\(port)") }
+                DispatchQueue.main.async { [weak self] in self?.found("127.0.0.1:\(port)") }
             }
         }
     }

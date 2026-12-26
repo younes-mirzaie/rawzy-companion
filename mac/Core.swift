@@ -162,7 +162,7 @@ final class Core: ObservableObject {
         let how = NSWorkspace.OpenConfiguration()
         how.createsNewApplicationInstance = true
         how.arguments = ["--updated"] + (Delegate.hasWindow ? [] : ["--background"])
-        NSWorkspace.shared.openApplication(at: app, configuration: how) { _, error in
+        NSWorkspace.shared.openApplication(at: app, configuration: how) { [weak self] _, error in
             let failed = error != nil
             DispatchQueue.main.async { [weak self] in
                 guard failed else { return NSApp.terminate(nil) }
