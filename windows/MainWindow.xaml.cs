@@ -88,8 +88,8 @@ public sealed partial class MainWindow : Window
         catch (Exception e) when (e is UnauthorizedAccessException or IOException) { }   // a managed PC may not allow it
     }
 
-    void ShowTip() => Tip.Text = _bell.Works ? "For best results, turn both on, and Background Sync on the iPhone."
-        : "Background sync with an iPhone is less reliable without Bluetooth.";
+    void ShowTip() => Tip.Text = _bell.Works ? "Turn it on in Rawzy on your phone too."
+        : "Less reliable with an iPhone without Bluetooth.";
 
     void Start(params string[] change)
     {

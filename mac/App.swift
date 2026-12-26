@@ -278,6 +278,8 @@ struct Options: View {
                         Text("Less reliable without Bluetooth. Allow it in System Settings, Privacy & Security.")
                     } else if bell.off {
                         Text("Less reliable without Bluetooth.")
+                    } else {
+                        Text("Turn it on in Rawzy on your phone too.")
                     }
                 }
                 .tint(.rawzy)
@@ -286,7 +288,7 @@ struct Options: View {
                     if core.loginRefused {
                         Text("Allow it in System Settings, General, Login Items.")
                     } else {
-                        Text("For best results, turn both on, and Background Sync on the iPhone.")
+                        Text("Keeps your phone synced after you restart this Mac.")
                     }
                 }
                 .tint(.rawzy)
