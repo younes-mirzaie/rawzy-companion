@@ -17,7 +17,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$out"
 
 for arch in arm64 x86_64; do
   (cd ../core && CGO_ENABLED=0 GOOS=darwin GOARCH=${arch/x86_64/amd64} go build -trimpath -ldflags "$flags" -o "$work/core-$arch" .)
-  swiftc -O -swift-version 5 -parse-as-library -target $arch-apple-macos13.0 -o "$work/app-$arch" App.swift Core.swift Direct.swift
+  swiftc -O -swift-version 5 -parse-as-library -target $arch-apple-macos13.0 -o "$work/app-$arch" App.swift Bell.swift Core.swift Direct.swift
 done
 lipo -create "$work"/core-* -output "$app/Contents/MacOS/sync-core"
 lipo -create "$work"/app-* -output "$app/Contents/MacOS/Rawzy"
@@ -28,7 +28,11 @@ xcrun actool Assets.xcassets --compile "$app/Contents/Resources" --platform maco
 # no Apple developer account: signed without a name, which Apple silicon needs to run it at all.
 # The hardened runtime keeps other programs from loading code into it.
 codesign --force --options runtime --sign - "$app/Contents/MacOS/sync-core"
-codesign --force --options runtime --sign - "$app"
+# macOS keeps what the person allowed, such as Bluetooth, for whatever meets this requirement. Without
+# a name to go by, the usual one is only met by this very build, and each update would ask again.
+id=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$app/Contents/Info.plist")
+codesign --force --options runtime --sign - --requirements "=designated => identifier \"$id\"" "$app"
+codesign --display --requirements - "$app"
 codesign --verify --deep --strict "$app"
 ditto -c -k --norsrc --noextattr --keepParent "$app" "$out/Rawzy-Mac.zip"
 ls -l "$out"

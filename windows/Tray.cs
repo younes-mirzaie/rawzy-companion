@@ -35,6 +35,17 @@ sealed class Tray : IDisposable
         Add();
     }
 
+    /// <summary>Windows shows it as a notification, unless the person turned those off.</summary>
+    public void Tell(string text)
+    {
+        var icon = _icon;
+        icon.Flags = 0x10;   // the text of a notification
+        icon.Info = text;
+        icon.InfoTitle = "Rawzy Companion";
+        icon.InfoFlags = 0x80;   // not while the person is busy
+        Shell_NotifyIconW(1, ref icon);
+    }
+
     void Add()
     {
         Shell_NotifyIconW(0, ref _icon);
@@ -55,7 +66,7 @@ sealed class Tray : IDisposable
         {
             switch ((uint)l & 0xffff)
             {
-                case 0x400: case 0x401: _open(); break;   // clicked, or chosen with the keyboard
+                case 0x400: case 0x401: case 0x405: _open(); break;   // clicked, chosen with the keyboard, or its notification clicked
                 case 0x7b: Menu((short)w, (short)(w >> 16)); break;
             }
             return 0;

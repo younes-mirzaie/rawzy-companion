@@ -15,10 +15,7 @@ import (
 	"time"
 )
 
-var (
-	errOther = errors.New("no Rawzy there")
-	errMany  = errors.New("there is more than one phone with Rawzy on this network")
-)
+var errOther = errors.New("no Rawzy there")
 
 // hello asks whether Rawzy answers at base and whether it is the linked phone. Only a phone that
 // knows the key can answer, and the key itself isn't sent.
@@ -33,33 +30,45 @@ func hello(ctx context.Context, base, key string) (*phone, error) {
 	}
 	defer a.Body.Close()
 	var answer struct {
-		Name         string
+		ID, Name     string
 		Direct, Wait bool
+		Bell         bool
 	}
 	if json.NewDecoder(io.LimitReader(a.Body, 4096)).Decode(&answer) != nil {
 		return nil, errOther
 	}
-	p.name, p.known, p.direct, p.waits = answer.Name, true, answer.Direct, answer.Wait
+	p.id, p.name, p.known, p.direct, p.waits, p.bell = answer.ID, answer.Name, true, answer.Direct, answer.Wait, answer.Bell
 	return p, nil
 }
 
-// lastKnown asks all the phones at once at their last addresses. It returns those that answer, in
+// lastKnown asks all the phones at once at their last addresses, and where they say they are now. It returns those that answer, in
 // order, and the others.
 func lastKnown(phones []linked, wait time.Duration) (there []*phone, missing []linked) {
 	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
 	found := make([]*phone, len(phones))
 	var all sync.WaitGroup
+	var lock sync.Mutex
 	for i, l := range phones {
-		all.Add(1)
-		go func() {
-			defer all.Done()
-			if base, err := baseURL(l.Address); err == nil {
-				if p, err := hello(ctx, base, l.Key); err == nil && p.known {
+		addresses := []string{l.Address}
+		if l.at != "" && l.at != l.Address {
+			addresses = append(addresses, l.at)
+		}
+		// as soon as it answers at one, the other is only a wait
+		one, enough := context.WithCancel(ctx)
+		defer enough()
+		for _, address := range addresses {
+			all.Add(1)
+			go func() {
+				defer all.Done()
+				if p, err := hello(one, "http://"+address, l.Key); err == nil && p.known {
+					lock.Lock()
 					found[i] = p
+					lock.Unlock()
+					enough()
 				}
-			}
-		}()
+			}()
+		}
 	}
 	all.Wait()
 	for i, p := range found {
@@ -72,55 +81,28 @@ func lastKnown(phones []linked, wait time.Duration) (there []*phone, missing []l
 	return there, missing
 }
 
-// find looks for the linked phones, at a typed address too when there is one, and otherwise on the
-// whole local network. When none is there it returns the only unlinked phone, if that is all it saw.
-func find(typed string, phones []linked) (there []*phone, stranger *phone, err error) {
-	if typed != "" {
-		base, err := baseURL(typed)
-		if err != nil {
-			return nil, nil, err
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		p, err := helloAny(ctx, base, keys(phones))
-		if errors.Is(err, errOther) {
-			err = errors.New("no Rawzy at that address")
-		}
-		if err != nil {
-			return nil, nil, err
-		}
-		if !p.known {
-			return nil, p, nil
-		}
-		there, _ = lastKnown(slices.DeleteFunc(slices.Clone(phones), func(l linked) bool { return l.Key == p.key }), 5*time.Second)
-		return append(there, p), nil, nil
-	}
+// find looks for the linked phones, at their last addresses and then on the local network. When none is
+// there, it says whether a phone was that isn't linked.
+func find(phones []linked) (there []*phone, stranger bool) {
 	there, missing := lastKnown(phones, 5*time.Second)
 	if len(missing) == 0 {
-		return there, nil, nil
+		return there, false
 	}
-	hosts := neighbors()
-	strangers := map[string]*phone{}
+	hosts := places(missing)
 	// a phone saving power can miss the first knock
 	for _, wait := range []time.Duration{time.Second, 2 * time.Second} {
 		for _, p := range scan(hosts, defaultPort, keys(missing), wait) {
 			if p.known {
 				there = append(there, p)
 			} else {
-				strangers[p.base] = p
+				stranger = true
 			}
 		}
-		if len(there) > 0 {
-			return there, nil, nil
-		}
-		if len(strangers) > 1 {
-			return nil, nil, errMany
-		}
-		for _, p := range strangers {
-			return nil, p, nil
+		if len(there) > 0 || stranger {
+			break
 		}
 	}
-	return nil, nil, nil
+	return there, stranger && len(there) == 0
 }
 
 func keys(phones []linked) (l []string) {
@@ -189,8 +171,30 @@ feed:
 	return found
 }
 
+// offline is whether this computer has no address on any network.
+func offline() bool {
+	addrs, err := net.InterfaceAddrs()
+	return err == nil && !slices.ContainsFunc(addrs, func(a net.Addr) bool {
+		n, ok := a.(*net.IPNet)
+		return ok && n.IP.IsGlobalUnicast() // not itself, and not one it made up
+	})
+}
+
 // neighbors lists the other addresses on the networks this computer is on.
-func neighbors() (hosts []string) {
+func neighbors() []string { return neighborsOf(nil) }
+
+// places are where the missing phones can be: where Rawzy answers to its name, and then all around.
+func places(missing []linked) (hosts []string) {
+	hosts = announced()
+	for _, h := range neighborsOf(missing) {
+		if !slices.Contains(hosts, h) {
+			hosts = append(hosts, h)
+		}
+	}
+	return hosts
+}
+
+func neighborsOf(phones []linked) (hosts []string) {
 	faces, err := net.Interfaces()
 	if err != nil {
 		return nil
@@ -209,12 +213,27 @@ func neighbors() (hosts []string) {
 			if !ok || n.IP.To4() == nil || !n.IP.IsPrivate() {
 				continue
 			}
-			for _, h := range around(n) {
+			for _, h := range near(n, phones) {
 				if !seen[h] {
 					seen[h] = true
 					hosts = append(hosts, h)
 				}
 			}
+		}
+	}
+	return hosts
+}
+
+// near is around this computer, and in a large network also around where the phones were last.
+func near(n *net.IPNet, phones []linked) []string {
+	hosts := around(n)
+	if ones, _ := n.Mask.Size(); ones >= 22 {
+		return hosts
+	}
+	for _, l := range phones {
+		host, _, _ := net.SplitHostPort(l.Address)
+		if ip := net.ParseIP(host).To4(); ip != nil && n.Contains(ip) {
+			hosts = append(append(hosts, ip.String()), around(&net.IPNet{IP: ip, Mask: net.CIDRMask(24, 32)})...)
 		}
 	}
 	return hosts

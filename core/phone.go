@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -53,30 +52,14 @@ type photo struct {
 
 type phone struct {
 	base   string
+	id     string // its own number; newer iPhones say
 	key    string // from the QR code, in hex; it encrypts everything
 	name   string // what it calls itself, once known; newer phones say
 	known  bool   // it knows the key, so this computer is linked to it
 	direct bool   // it can be reached by a direct link too
 	waits  bool   // it has a sync button that this side can wait for
+	bell   bool   // Bluetooth can wake it
 	wifi   string // its base on Wi-Fi, while base is a direct link
-}
-
-// baseURL turns what someone typed (192.168.1.20, http://192.168.1.20:8096/) into http://host:port.
-func baseURL(typed string) (string, error) {
-	bad := errors.New("enter an address like 192.168.1.20")
-	s := strings.TrimSpace(typed)
-	if !strings.Contains(s, "://") {
-		s = "http://" + s
-	}
-	u, err := url.Parse(s)
-	if err != nil || u.Hostname() == "" || strings.ContainsAny(u.Hostname(), " \t") {
-		return "", bad
-	}
-	port := u.Port()
-	if port == "" {
-		port = defaultPort
-	}
-	return "http://" + net.JoinHostPort(u.Hostname(), port), nil
 }
 
 // deviceName is what the phone calls this computer in its list of linked devices.

@@ -13,17 +13,22 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 // linked is one phone whose photos come here.
 type linked struct {
-	Address string `json:"address"`          // where it was last
-	Key     string `json:"key"`              // from the QR code; empty when it was linked before syncing was encrypted
-	Name    string `json:"name,omitempty"`   // what it calls itself; empty when it doesn't say
-	Called  string `json:"called,omitempty"` // the person's own name for it
-	Folder  string `json:"folder,omitempty"` // a whole path when it was chosen; otherwise inside the photo folder, or empty for that itself
-	Waits   bool   `json:"waits,omitempty"`  // it has a sync button
-	New     bool   `json:"new,omitempty"`    // nothing is copied until the person has confirmed its name and folder
+	Address string    `json:"address"`      // where it was last
+	ID      string    `json:"id,omitempty"` // its own number, the same when it is linked again; empty when it doesn't say
+	at      string    // where it says it is now, over Bluetooth
+	Key     string    `json:"key"`              // from the QR code; empty in a link from before 0.12, which can only be removed
+	Name    string    `json:"name,omitempty"`   // what it calls itself; empty when it doesn't say
+	Called  string    `json:"called,omitempty"` // the person's own name for it
+	Folder  string    `json:"folder,omitempty"` // a whole path when it was chosen; otherwise inside the photo folder, or empty for that itself
+	Waits   bool      `json:"waits,omitempty"`  // it has a sync button
+	Bell    bool      `json:"bell,omitempty"`   // Bluetooth can wake it (bell.go)
+	Copied  time.Time `json:"copied,omitzero"`  // when photos last came from it, or when it was first found to have nothing new
+	New     bool      `json:"new,omitempty"`    // nothing is copied until the person has confirmed its name and folder
 }
 
 func (l linked) name() string {
@@ -55,6 +60,7 @@ type config struct {
 	Folder     string     `json:"folder,omitempty"`     // where the photos go; empty for the folder the app is in
 	NoUpdates  bool       `json:"noUpdates,omitempty"`  // the person turned automatic updates off
 	Background bool       `json:"background,omitempty"` // keep running and sync whenever a phone is there
+	NoStartup  bool       `json:"noStartup,omitempty"`  // and don't open at login for that
 }
 
 // change makes a change and keeps it.
@@ -107,8 +113,10 @@ func sameFolder(a, b string) bool {
 func (c *config) known(p *phone, address string) *linked {
 	for _, same := range []func(l linked) bool{
 		func(l linked) bool { return l.Key == p.key },
-		func(l linked) bool { return l.Address == address && strings.HasPrefix(p.name, l.Name) },
-		func(l linked) bool { return l.Key == "" && strings.HasPrefix(p.name, l.Name) },
+		func(l linked) bool { return l.ID != "" && l.ID == p.id },
+		func(l linked) bool {
+			return l.Address == address && strings.HasPrefix(p.name, l.Name) && (l.ID == "" || p.id == "")
+		},
 	} {
 		if i := slices.IndexFunc(c.Phones, same); i >= 0 {
 			return &c.Phones[i]
@@ -124,11 +132,14 @@ func (c *config) remember(p *phone) {
 	defer c.mu.Unlock()
 	address := strings.TrimPrefix(p.base, "http://")
 	if l := c.known(p, address); l != nil {
-		if l.Key != p.key || l.Address != address || p.name != "" && l.Name != p.name || l.Waits != p.waits {
-			if l.Key != "" && l.Key != p.key {
+		if l.Key != p.key || l.Address != address || p.name != "" && l.Name != p.name || l.Waits != p.waits || l.Bell != p.bell || p.id != "" && l.ID != p.id {
+			if l.Key != p.key && (l.ID == "" || l.ID != p.id) {
 				l.New = true // the person confirms that this name and folder are for this phone
 			}
-			l.Address, l.Key, l.Waits = address, p.key, p.waits
+			l.Address, l.Key, l.Waits, l.Bell = address, p.key, p.waits, p.bell
+			if p.id != "" {
+				l.ID = p.id
+			}
 			if p.name != "" {
 				l.Name = p.name
 			}
@@ -136,7 +147,7 @@ func (c *config) remember(p *phone) {
 		}
 		return
 	}
-	l := linked{Address: address, Key: p.key, Name: p.name, Waits: p.waits, New: true}
+	l := linked{ID: p.id, Address: address, Key: p.key, Name: p.name, Waits: p.waits, Bell: p.bell, New: true}
 	if len(c.Phones) > 0 {
 		taken := func(folder string) bool {
 			return slices.ContainsFunc(c.Phones, func(o linked) bool { return sameFolder(c.folder(o), c.folder(linked{Folder: folder})) })
@@ -149,6 +160,31 @@ func (c *config) remember(p *phone) {
 	}
 	c.Phones = append(c.Phones, l)
 	c.save()
+}
+
+// copiedFrom notes that photos came from the phone with this key.
+func (c *config) copiedFrom(key string) {
+	c.change(func() {
+		for i := range c.Phones {
+			if c.Phones[i].Key == key {
+				c.Phones[i].Copied = time.Now().Round(0)
+			}
+		}
+	})
+}
+
+// recent is the folder of the phone that photos last came from, or empty when none did yet.
+func (c *config) recent() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.Phones) == 0 {
+		return ""
+	}
+	l := slices.MaxFunc(c.Phones, func(a, b linked) int { return a.Copied.Compare(b.Copied) })
+	if l.Copied.IsZero() {
+		return ""
+	}
+	return c.folder(l)
 }
 
 func (c *config) forget(mark string) {
@@ -170,19 +206,29 @@ func (c *config) confirm(mark, name string) {
 	})
 }
 
-// phones are those that can sync.
+// phones are the linked ones.
 func (c *config) phones() []linked {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return slices.DeleteFunc(slices.Clone(c.Phones), func(l linked) bool { return l.Key == "" })
+	return slices.Clone(c.Phones)
 }
 
-// outdated is whether a phone has to be linked again, because it was linked before syncing was
-// encrypted. It keeps its name and folder.
-func (c *config) outdated() bool {
+// now are the same phones with what is known about them by now.
+func (c *config) now(phones []linked) []linked {
+	return slices.DeleteFunc(c.phones(), func(l linked) bool {
+		return !slices.ContainsFunc(phones, func(o linked) bool { return o.Key == l.Key })
+	})
+}
+
+// moved notes where a phone says it is now. The address that it had stays until the phone was found.
+func (c *config) moved(key, address string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return slices.ContainsFunc(c.Phones, func(l linked) bool { return l.Key == "" })
+	for i := range c.Phones {
+		if c.Phones[i].Key == key {
+			c.Phones[i].at = address
+		}
+	}
 }
 
 // folderName makes a phone's name fit for a folder on every system.
@@ -207,16 +253,16 @@ type phoneRow struct {
 	Error  string `json:"error"` // why its folder could not be changed
 }
 
-// shown is what the settings show: the linked phones, whether the app updates itself, and whether it
-// syncs in the background.
-func (c *config) shown() (phones []phoneRow, updates, background bool) {
+// shown is what the settings show: the linked phones, whether the app updates itself, whether it syncs
+// in the background, and whether it opens at login for that.
+func (c *config) shown() (phones []phoneRow, updates, background, startup bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	phones = []phoneRow{}
 	for _, l := range c.Phones {
 		phones = append(phones, phoneRow{ID: l.mark(), Name: l.name(), Folder: c.folder(l)})
 	}
-	return phones, !c.NoUpdates, c.Background
+	return phones, !c.NoUpdates, c.Background, c.Background && !c.NoStartup
 }
 
 // watching is whether to sync without being asked. Without a phone, the QR code shows instead.

@@ -276,17 +276,6 @@ func TestAround(t *testing.T) {
 	}
 }
 
-func TestAddresses(t *testing.T) {
-	for in, want := range map[string]string{
-		"192.168.1.20": "http://192.168.1.20:8096", " 192.168.1.20:9000 ": "http://192.168.1.20:9000",
-		"http://192.168.1.20:8096/": "http://192.168.1.20:8096", "": "", "hello there": "",
-	} {
-		if got, _ := baseURL(in); got != want {
-			t.Errorf("%q: %q", in, got)
-		}
-	}
-}
-
 func TestClosingMidCopy(t *testing.T) {
 	defer func() { closing, stopCopying = context.WithCancel(context.Background()) }()
 	s := newPhone(func(w http.ResponseWriter, r *http.Request) {

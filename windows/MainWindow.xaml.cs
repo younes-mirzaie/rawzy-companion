@@ -22,6 +22,8 @@ public sealed partial class MainWindow : Window
     bool _changing, _quitting;
     bool _hidden;
     Tray? _tray;
+    bool? _atSignIn;
+    readonly Bell _bell;
     IReadOnlyList<LinkedPhone> _phones = [];
     readonly string _icon = Path.Combine(AppContext.BaseDirectory, "icon.ico");
 
@@ -29,6 +31,7 @@ public sealed partial class MainWindow : Window
     {
         _hidden = hidden;
         InitializeComponent();
+        _bell = new Bell(DispatcherQueue, (bell, says) => _core?.Hear(bell, says), ShowTip);
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(Bar);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;   // room for the settings button
@@ -71,22 +74,30 @@ public sealed partial class MainWindow : Window
         Close();
     }
 
-    /// <summary>The icon in the notification area and starting at sign-in follow the setting.</summary>
+    /// <summary>The icon in the notification area follows the setting.</summary>
     void StayInBackground(bool yes)
     {
         if (yes == (_tray != null)) return;
         if (yes) _tray = new Tray(WinRT.Interop.WindowNative.GetWindowHandle(this), _icon, ShowAgain, Quit);
         else { _tray!.Dispose(); _tray = null; }
+    }
+
+    static void StartAtSignIn(bool yes)
+    {
         try { RawPhotosSync.Background.StartAtSignIn(yes); }
         catch (Exception e) when (e is UnauthorizedAccessException or IOException) { }   // a managed PC may not allow it
     }
 
+    void ShowTip() => Tip.Text = _bell.Works ? "For best results, turn both on, and Background Sync on the iPhone."
+        : "Background sync with an iPhone is less reliable without Bluetooth.";
+
     void Start(params string[] change)
     {
-        Show(new View("Starting", Busy: true, Folder: _view.Folder, Phones: _view.Phones, Updates: _view.Updates, Background: _view.Background, Version: _view.Version));
+        Show(new View("Starting", Busy: true, Folder: _view.Folder, Phones: _view.Phones, Updates: _view.Updates, Background: _view.Background, Startup: _view.Startup, Version: _view.Version));
         int run = ++_run;   // an earlier core may still have something to say
         try { _core = new Core(change, v => DispatcherQueue.TryEnqueue(() => { if (run == _run) Show(v); })); }
         catch (System.ComponentModel.Win32Exception) { Show(null); }
+        _bell.TellAgain();
     }
 
     /// <summary>Lets the person choose the folder, for one phone or for all to come, and starts over with it.</summary>
@@ -129,7 +140,7 @@ public sealed partial class MainWindow : Window
     void Show(View? v)
     {
         if (_view.Restart) return;
-        v ??= new View("Rawzy Companion stopped", "Quit and reopen it.", State: "problem", Folder: _view.Folder, Phones: _view.Phones, Updates: _view.Updates, Background: _view.Background, Version: _view.Version);
+        v ??= new View("Rawzy Companion stopped", "Quit and reopen it.", State: "problem", Folder: _view.Folder, Phones: _view.Phones, Updates: _view.Updates, Background: _view.Background, Startup: _view.Startup, Version: _view.Version);
         bool newQuestion = v.Ask != "" && v.Ask != _view.Ask;
         bool newButton = v.Button != "" && v.Button != _view.Button;   // not when only the time of the last sync changed
         if (v.Restart)
@@ -165,6 +176,7 @@ public sealed partial class MainWindow : Window
         Folder.Text = Path.GetFileName(v.Folder) is { Length: > 0 } name ? name : v.Folder;
         AutomationProperties.SetName(Folder, "Photo folder: " + Folder.Text);
         ToolTipService.SetToolTip(Folder, v.Folder);
+        OpenFolder.Visibility = Seen(v.Phones is { Count: > 0 } && v.Qr == null);
         ShowFoot();
         FolderPath.Text = v.Folder == "" ? "None" : v.Folder;
         ShowPhones(v.Phones ?? []);
@@ -172,10 +184,16 @@ public sealed partial class MainWindow : Window
         {
             AutoUpdate.IsOn = v.Updates;
             InBackground.IsOn = v.Background;
+            AtStartup.IsOn = v.Startup;
+            AtStartup.IsEnabled = v.Background;
         }
+        else if (v.Version != "" && v.Startup != _atSignIn) AtStartup.IsOn = v.Startup;   // it comes back with the other one
         if (v.Version != "")   // without one, the core hasn't said yet
         {
             StayInBackground(v.Background);
+            if (v.Startup != _atSignIn) StartAtSignIn((_atSignIn = v.Startup).Value);
+            _bell.Offer(v.Bells ?? [], v.Ring ?? []);
+            if (v.Note != "" && GetForegroundWindow() != WinRT.Interop.WindowNative.GetWindowHandle(this)) _tray?.Tell(v.Note);
             if (_hidden && !v.Background) Quit();   // started at sign-in although it was turned off
         }
         VersionText.Text = v.Version == "" ? "" : "Version " + v.Version;
@@ -214,6 +232,25 @@ public sealed partial class MainWindow : Window
         if (_view.Pick) await ChooseFolderAsync(); else Send();
     }
 
+    async void OpenFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (_changing) return;
+        _changing = true;
+        try
+        {
+            string folder = _view.Folder;
+            if (await Task.Run(() => Directory.Exists(folder)) && await Launcher.LaunchFolderPathAsync(folder)) return;   // a network drive can take a while
+            await new ContentDialog
+            {
+                XamlRoot = Content.XamlRoot,
+                Title = "Photo folder not found",
+                Content = "Connect its drive or choose another in Settings.",
+                CloseButtonText = "OK"
+            }.ShowAsync();
+        }
+        finally { _changing = false; }
+    }
+
     async void Change_Click(object sender, RoutedEventArgs e) => await ChooseFolderAsync();
 
     void Settings_Click(object sender, RoutedEventArgs e) => ShowSettings(true);
@@ -225,6 +262,7 @@ public sealed partial class MainWindow : Window
         Settings.Visibility = Seen(yes);
         Sync.Visibility = OpenSettings.Visibility = Seen(!yes);
         ShowFoot();
+        ShowTip();
         Bar.IsBackButtonVisible = yes;
     }
 
@@ -337,7 +375,19 @@ public sealed partial class MainWindow : Window
         _view = _view with { Background = InBackground.IsOn };
         _core?.SetBackground(InBackground.IsOn);
         StayInBackground(InBackground.IsOn);
+        AtStartup.IsEnabled = InBackground.IsOn;
+        if (!InBackground.IsOn) AtStartup.IsOn = false;
     }
+
+    void AtStartup_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (Settings.Visibility == Visibility.Collapsed) return;   // Show set it
+        // when syncing in the background is turned off, this only shows that it doesn't start either
+        if (InBackground.IsOn) _core?.SetStartup(AtStartup.IsOn);
+    }
+
+    [DllImport("user32.dll")]
+    static extern nint GetForegroundWindow();
 
     [DllImport("user32.dll")]
     static extern bool SetForegroundWindow(nint window);

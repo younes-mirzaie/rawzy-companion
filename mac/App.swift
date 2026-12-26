@@ -14,7 +14,7 @@ struct RawPhotosSync: App {
         }
         .windowResizability(.contentSize)
         Settings {
-            Options(core: core)
+            Options(core: core, bell: core.bell)
         }
         MenuBarExtra("Rawzy Companion", systemImage: "photo.on.rectangle.angled",
                      isInserted: Binding(get: { core.page.background }, set: { _ in })) {
@@ -75,6 +75,7 @@ extension Color {
 struct Content: View {
     @ObservedObject var core: Core
     @State private var answer = ""
+    @State private var missing = false
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -114,14 +115,25 @@ struct Content: View {
         .frame(width: 480, height: 420)
         .overlay(alignment: .bottom) {
             if !page.folder.isEmpty {
-                Label(FileManager.default.displayName(atPath: page.folder), systemImage: "folder")
-                    .lineLimit(1).truncationMode(.middle).help(page.folder)
-                    .font(.callout).foregroundStyle(.secondary)
-                    .padding(20)
-                    .accessibilityLabel("Photo folder: \(FileManager.default.displayName(atPath: page.folder))")
+                HStack(spacing: 12) {
+                    Label(FileManager.default.displayName(atPath: page.folder), systemImage: "folder")
+                        .lineLimit(1).truncationMode(.middle).help(page.folder)
+                        .font(.callout).foregroundStyle(.secondary)
+                        .accessibilityLabel("Photo folder: \(FileManager.default.displayName(atPath: page.folder))")
+                    if !page.phones.isEmpty && page.qr == nil {
+                        Button("Show in Finder") {
+                            missing = !NSWorkspace.shared.open(URL(fileURLWithPath: page.folder, isDirectory: true))
+                        }
+                        .controlSize(.small)
+                    }
+                }
+                .padding(20)
             }
         }
         .toolbar { SettingsButton() }
+        .alert("Photo folder not found", isPresented: $missing) {} message: {
+            Text("Connect its drive or choose another in Settings.")
+        }
         .onAppear(perform: suggest)  // the question can be older than the window
         .onChange(of: page.ask) { _ in suggest() }
     }
@@ -226,6 +238,7 @@ struct SettingsButton: View {
 
 struct Options: View {
     @ObservedObject var core: Core
+    @ObservedObject var bell: Bell
     @Environment(\.openWindow) private var openWindow
     @State private var unlinking: LinkedPhone?
 
@@ -256,11 +269,23 @@ struct Options: View {
                 Toggle("Automatic updates", isOn: Binding(get: { page.updates }, set: { core.setUpdates($0) })).tint(.rawzy)
                 Toggle(isOn: Binding(get: { page.background }, set: { core.setBackground($0) })) {
                     Text("Background sync")
-                    if core.loginRefused {
-                        Text("Allow it in System Settings, General, Login Items.")
+                    if bell.refused {
+                        Text("Less reliable without Bluetooth. Allow it in System Settings, Privacy & Security.")
+                    } else if bell.off {
+                        Text("Less reliable without Bluetooth.")
                     }
                 }
                 .tint(.rawzy)
+                Toggle(isOn: Binding(get: { page.startup }, set: { core.setStartup($0) })) {
+                    Text("Open at login")
+                    if core.loginRefused {
+                        Text("Allow it in System Settings, General, Login Items.")
+                    } else {
+                        Text("For best results, turn both on, and Background Sync on the iPhone.")
+                    }
+                }
+                .tint(.rawzy)
+                .disabled(!page.background)
             } footer: {
                 HStack {
                     Text(page.version.isEmpty ? "" : "Version \(page.version)")
