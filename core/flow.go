@@ -176,6 +176,9 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 		synced[l.Key] = true
 		t, c, err := s.copyFrom(p, l, several)
 		total, copied = total+t, copied+c
+		if c > 0 || err == nil && l.Copied.IsZero() {
+			s.cfg.copiedFrom(l.Key)
+		}
 		s.due[l.Key] = onTheWall().Add(syncAgain)
 		var out *leftOut
 		if errors.As(err, &out) {

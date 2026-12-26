@@ -165,6 +165,7 @@ public sealed partial class MainWindow : Window
         Folder.Text = Path.GetFileName(v.Folder) is { Length: > 0 } name ? name : v.Folder;
         AutomationProperties.SetName(Folder, "Photo folder: " + Folder.Text);
         ToolTipService.SetToolTip(Folder, v.Folder);
+        OpenFolder.Visibility = Seen(v.Phones is { Count: > 0 } && v.Qr == null);
         ShowFoot();
         FolderPath.Text = v.Folder == "" ? "None" : v.Folder;
         ShowPhones(v.Phones ?? []);
@@ -212,6 +213,25 @@ public sealed partial class MainWindow : Window
     async void Go_Click(object sender, RoutedEventArgs e)
     {
         if (_view.Pick) await ChooseFolderAsync(); else Send();
+    }
+
+    async void OpenFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (_changing) return;
+        _changing = true;
+        try
+        {
+            string folder = _view.Folder;
+            if (await Task.Run(() => Directory.Exists(folder)) && await Launcher.LaunchFolderPathAsync(folder)) return;   // a network drive can take a while
+            await new ContentDialog
+            {
+                XamlRoot = Content.XamlRoot,
+                Title = "Photo folder not found",
+                Content = "Connect its drive or choose another in Settings.",
+                CloseButtonText = "OK"
+            }.ShowAsync();
+        }
+        finally { _changing = false; }
     }
 
     async void Change_Click(object sender, RoutedEventArgs e) => await ChooseFolderAsync();

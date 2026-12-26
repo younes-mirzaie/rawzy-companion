@@ -79,8 +79,9 @@
 
         <StackPanel x:Name="Foot" Grid.Row="2" Margin="24,0,24,16" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
             <FontIcon Glyph="&#xE8B7;" FontSize="16" Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AccessibilityView="Raw" />
-            <TextBlock x:Name="Folder" MaxWidth="400" VerticalAlignment="Center" Style="{StaticResource Note}"
+            <TextBlock x:Name="Folder" MaxWidth="280" VerticalAlignment="Center" Style="{StaticResource Note}"
                        TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+            <Button x:Name="OpenFolder" Content="Open folder" Margin="4,0,0,0" Click="OpenFolder_Click" />
         </StackPanel>
 
         <ScrollViewer x:Name="Settings" Grid.Row="1" Grid.RowSpan="2" Padding="24,12,24,24" Visibility="Collapsed">

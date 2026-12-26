@@ -13,18 +13,20 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 // linked is one phone whose photos come here.
 type linked struct {
-	Address string `json:"address"`          // where it was last
-	Key     string `json:"key"`              // from the QR code; empty when it was linked before syncing was encrypted
-	Name    string `json:"name,omitempty"`   // what it calls itself; empty when it doesn't say
-	Called  string `json:"called,omitempty"` // the person's own name for it
-	Folder  string `json:"folder,omitempty"` // a whole path when it was chosen; otherwise inside the photo folder, or empty for that itself
-	Waits   bool   `json:"waits,omitempty"`  // it has a sync button
-	Bell    bool   `json:"bell,omitempty"`   // Bluetooth can wake it (bell.go)
-	New     bool   `json:"new,omitempty"`    // nothing is copied until the person has confirmed its name and folder
+	Address string    `json:"address"`          // where it was last
+	Key     string    `json:"key"`              // from the QR code; empty when it was linked before syncing was encrypted
+	Name    string    `json:"name,omitempty"`   // what it calls itself; empty when it doesn't say
+	Called  string    `json:"called,omitempty"` // the person's own name for it
+	Folder  string    `json:"folder,omitempty"` // a whole path when it was chosen; otherwise inside the photo folder, or empty for that itself
+	Waits   bool      `json:"waits,omitempty"`  // it has a sync button
+	Bell    bool      `json:"bell,omitempty"`   // Bluetooth can wake it (bell.go)
+	Copied  time.Time `json:"copied,omitzero"`  // when photos last came from it, or when it was first found to have nothing new
+	New     bool      `json:"new,omitempty"`    // nothing is copied until the person has confirmed its name and folder
 }
 
 func (l linked) name() string {
@@ -150,6 +152,31 @@ func (c *config) remember(p *phone) {
 	}
 	c.Phones = append(c.Phones, l)
 	c.save()
+}
+
+// copiedFrom notes that photos came from the phone with this key.
+func (c *config) copiedFrom(key string) {
+	c.change(func() {
+		for i := range c.Phones {
+			if c.Phones[i].Key == key {
+				c.Phones[i].Copied = time.Now().Round(0)
+			}
+		}
+	})
+}
+
+// recent is the folder of the phone that photos last came from, or empty when none did yet.
+func (c *config) recent() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.Phones) == 0 {
+		return ""
+	}
+	l := slices.MaxFunc(c.Phones, func(a, b linked) int { return a.Copied.Compare(b.Copied) })
+	if l.Copied.IsZero() {
+		return ""
+	}
+	return c.folder(l)
 }
 
 func (c *config) forget(mark string) {

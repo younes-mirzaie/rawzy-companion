@@ -37,7 +37,7 @@ type view struct {
 	Pick       bool       `json:"pick"`       // the button lets the person choose the folder
 	Place      string     `json:"place"`      // a new phone's folder, to confirm or change
 	Restart    bool       `json:"restart"`    // updated: start the program again and close this one
-	Folder     string     `json:"folder"`     // empty when there are several
+	Folder     string     `json:"folder"`     // of the phone that photos last came from; empty when there are several and none did
 	Phones     []phoneRow `json:"phones"`     // the linked ones
 	Updates    bool       `json:"updates"`    // it updates itself
 	Background bool       `json:"background"` // it keeps running and syncs by itself
@@ -99,6 +99,10 @@ func (s *screen) again() {
 	case 1:
 		if v.Place == "" { // otherwise it shows already
 			v.Folder = v.Phones[0].Folder
+		}
+	default:
+		if v.Place == "" {
+			v.Folder = s.cfg.recent()
 		}
 	}
 	for i := range v.Phones {

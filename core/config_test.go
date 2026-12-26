@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSettingsAreKept(t *testing.T) {
@@ -139,5 +140,28 @@ func TestSettingsInOneStep(t *testing.T) {
 	}
 	if p := loadConfig().phones(); len(p) != 1 || p[0].Key != mine {
 		t.Fatal(p)
+	}
+}
+
+// With several phones, the first screen offers the folder of the one that photos last came from.
+func TestRecentFolder(t *testing.T) {
+	home, base := t.TempDir(), t.TempDir()
+	for _, v := range []string{"XDG_CONFIG_HOME", "AppData", "HOME"} {
+		t.Setenv(v, home)
+	}
+	c := &config{Phones: []linked{{Key: "a", Name: "Lumia"}, {Key: "b", Name: "iPhone", Folder: "iPhone"}}, base: base}
+	if f := c.recent(); f != "" {
+		t.Fatal(f)
+	}
+	c.copiedFrom("a")
+	if f := c.recent(); f != base {
+		t.Fatal(f)
+	}
+	time.Sleep(20 * time.Millisecond) // the clock of Windows is coarse
+	c.copiedFrom("b")
+	c = loadConfig() // it is kept
+	c.base = base
+	if f := c.recent(); f != filepath.Join(base, "iPhone") {
+		t.Fatal(f)
 	}
 }

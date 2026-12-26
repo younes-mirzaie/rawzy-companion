@@ -75,6 +75,7 @@ extension Color {
 struct Content: View {
     @ObservedObject var core: Core
     @State private var answer = ""
+    @State private var missing = false
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -114,14 +115,25 @@ struct Content: View {
         .frame(width: 480, height: 420)
         .overlay(alignment: .bottom) {
             if !page.folder.isEmpty {
-                Label(FileManager.default.displayName(atPath: page.folder), systemImage: "folder")
-                    .lineLimit(1).truncationMode(.middle).help(page.folder)
-                    .font(.callout).foregroundStyle(.secondary)
-                    .padding(20)
-                    .accessibilityLabel("Photo folder: \(FileManager.default.displayName(atPath: page.folder))")
+                HStack(spacing: 12) {
+                    Label(FileManager.default.displayName(atPath: page.folder), systemImage: "folder")
+                        .lineLimit(1).truncationMode(.middle).help(page.folder)
+                        .font(.callout).foregroundStyle(.secondary)
+                        .accessibilityLabel("Photo folder: \(FileManager.default.displayName(atPath: page.folder))")
+                    if !page.phones.isEmpty && page.qr == nil {
+                        Button("Show in Finder") {
+                            missing = !NSWorkspace.shared.open(URL(fileURLWithPath: page.folder, isDirectory: true))
+                        }
+                        .controlSize(.small)
+                    }
+                }
+                .padding(20)
             }
         }
         .toolbar { SettingsButton() }
+        .alert("Photo folder not found", isPresented: $missing) {} message: {
+            Text("Connect its drive or choose another in Settings.")
+        }
         .onAppear(perform: suggest)  // the question can be older than the window
         .onChange(of: page.ask) { _ in suggest() }
     }
