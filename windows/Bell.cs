@@ -21,11 +21,15 @@ sealed class Bell(DispatcherQueue window, Action<string, string> says, Action ch
 
     /// <summary>The same in every service, and in ../mac/Bell.swift.</summary>
     static readonly Guid Clapper = new("5B0C8F2E-7A41-4D0B-9C63-52A77E0D1B96");
+    /// <summary>Every Rawzy Companion offers this empty service, because iOS shows only computers with a
+    /// number that it knows beforehand when an iPhone looks for one to connect to.</summary>
+    static readonly Guid Door = new("5B0C8F2E-7A41-4D0B-9C63-52A77E0D1B95");
     /// <summary>iOS lets an app run for about ten seconds after each ring.</summary>
     static readonly TimeSpan Every = TimeSpan.FromSeconds(4), LookAgain = TimeSpan.FromMinutes(1);
 
     readonly Dictionary<string, Hung> _hung = [];
     IReadOnlyList<string> _bells = [], _ringing = [];
+    GattServiceProvider? _door;
     DispatcherQueueTimer? _timer, _check;
     bool _hanging;
 
@@ -83,8 +87,14 @@ sealed class Bell(DispatcherQueue window, Action<string, string> says, Action ch
         {
             bool works = await CanAsync();
             foreach (var (bell, hung) in _hung.ToList())
-                if (!works || !_bells.Contains(bell) || hung.Service.AdvertisementStatus is GattServiceProviderAdvertisementStatus.Stopped or GattServiceProviderAdvertisementStatus.Aborted)
+                if (!works || !_bells.Contains(bell) || Ended(hung.Service))
                     TakeDown(bell, hung);
+            if (_door != null && (!works || _bells.Count == 0 || Ended(_door)))
+            {
+                try { _door.StopAdvertising(); } catch (Exception) { }
+                _door = null;
+            }
+            if (works && _bells.Count > 0 && _door == null) works = await OpenDoorAsync();
             if (works)
                 foreach (string bell in _bells.ToList())
                     if (!_hung.ContainsKey(bell)) works &= await HangAsync(bell);
@@ -94,6 +104,20 @@ sealed class Bell(DispatcherQueue window, Action<string, string> says, Action ch
         }
         catch (Exception) { }   // Bluetooth's driver can fail in many ways; the next minute it tries again
         finally { _hanging = false; }
+    }
+
+    static bool Ended(GattServiceProvider service) =>
+        service.AdvertisementStatus is GattServiceProviderAdvertisementStatus.Stopped or GattServiceProviderAdvertisementStatus.Aborted;
+
+    static readonly GattServiceProviderAdvertisingParameters Openly = new() { IsConnectable = true, IsDiscoverable = true };
+
+    async Task<bool> OpenDoorAsync()
+    {
+        var made = await GattServiceProvider.CreateAsync(Door);
+        if (made.Error != BluetoothError.Success) return false;
+        _door = made.ServiceProvider;
+        _door.StartAdvertising(Openly);
+        return true;
     }
 
     static async Task<bool> CanAsync()
@@ -127,7 +151,7 @@ sealed class Bell(DispatcherQueue window, Action<string, string> says, Action ch
             finally { deferral.Complete(); }
         };
         _hung[bell] = hung;
-        hung.Service.StartAdvertising(new GattServiceProviderAdvertisingParameters { IsConnectable = true, IsDiscoverable = true });
+        hung.Service.StartAdvertising(Openly);
         return true;
     }
 

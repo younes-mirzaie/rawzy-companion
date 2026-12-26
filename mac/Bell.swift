@@ -26,6 +26,9 @@ final class Bell: NSObject, ObservableObject {
     private static let every = 4.0
     /// The same in every service.
     private static let clapper = CBUUID(string: "5B0C8F2E-7A41-4D0B-9C63-52A77E0D1B96")
+    /// Every Rawzy Companion offers this empty service, because iOS shows only computers with a number that
+    /// it knows beforehand when an iPhone looks for one to connect to.
+    private static let door = CBUUID(string: "5B0C8F2E-7A41-4D0B-9C63-52A77E0D1B95")
 
     /// The first bell makes macOS ask whether Rawzy may use Bluetooth.
     func offer(_ bells: [String], ring: [String]) {
@@ -74,6 +77,8 @@ final class Bell: NSObject, ObservableObject {
         guard let manager, manager.state == .poweredOn else { return }
         manager.stopAdvertising()
         manager.removeAllServices()
+        guard !bells.isEmpty else { return }
+        manager.add(CBMutableService(type: Self.door, primary: true))
         for bell in bells {
             let clapper = CBMutableCharacteristic(type: Self.clapper, properties: [.notify, .write], value: nil, permissions: .writeable)
             let service = CBMutableService(type: CBUUID(string: bell), primary: true)
@@ -87,7 +92,7 @@ final class Bell: NSObject, ObservableObject {
     private func advertise() {
         guard let manager, manager.state == .poweredOn, !bells.isEmpty else { return }
         manager.stopAdvertising()
-        manager.startAdvertising([CBAdvertisementDataServiceUUIDsKey: bells.map { CBUUID(string: $0) }])
+        manager.startAdvertising([CBAdvertisementDataServiceUUIDsKey: [Self.door] + bells.map { CBUUID(string: $0) }])
     }
 
     private func leave(_ bell: String) {
