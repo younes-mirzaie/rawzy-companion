@@ -120,8 +120,14 @@ final class Core: ObservableObject {
         guard !checkedLogin else { return }
         checkedLogin = true
         guard page.background else { return }
-        if SMAppService.mainApp.status != .enabled { try? SMAppService.mainApp.register() }
-        loginRefused = SMAppService.mainApp.status == .requiresApproval
+        let login = SMAppService.mainApp
+        if login.status != .enabled && login.status != .requiresApproval { try? login.register() }
+        if login.status == .notFound || login.status == .notRegistered {
+            // macOS still has an entry of an older build, whose signature is another one
+            try? login.unregister()
+            try? login.register()
+        }
+        loginRefused = login.status != .enabled
     }
 
     func reply(_ text: String) {
