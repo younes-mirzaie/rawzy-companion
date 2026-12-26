@@ -10,11 +10,11 @@ struct RawPhotosSync: App {
 
     var body: some Scene {
         Window("Rawzy Companion", id: "main") {
-            Content(core: core).tint(.rawzy)
+            Content(core: core)
         }
         .windowResizability(.contentSize)
         Settings {
-            Options(core: core).tint(.rawzy)
+            Options(core: core)
         }
         MenuBarExtra("Rawzy Companion", systemImage: "photo.on.rectangle.angled",
                      isInserted: Binding(get: { core.page.background }, set: { _ in })) {
@@ -80,7 +80,6 @@ struct Content: View {
     var body: some View {
         let page = core.page
         VStack(spacing: 20) {
-            Spacer(minLength: 0)
             if let code = page.qr.flatMap(NSImage.init(data:)) {
                 Image(nsImage: code).resizable().interpolation(.none)
                     .frame(width: 200, height: 200)
@@ -101,24 +100,27 @@ struct Content: View {
                 }
             }
             .multilineTextAlignment(.center)
+            .frame(maxWidth: 360)
             .fixedSize(horizontal: false, vertical: true)
             if page.busy {
-                ProgressView().progressViewStyle(.linear).frame(width: 280)
+                ProgressView().progressViewStyle(.linear).tint(.rawzy).frame(width: 280)
             } else if page.progress >= 0 {
-                ProgressView(value: min(page.progress, 1)).frame(width: 280)
+                ProgressView(value: min(page.progress, 1)).tint(.rawzy).frame(width: 280)
             }
             if !page.ask.isEmpty { questions(page) }
             if !page.button.isEmpty { button(page) }
-            Spacer(minLength: 0)
+        }
+        .padding(20)
+        .frame(width: 480, height: 420)
+        .overlay(alignment: .bottom) {
             if !page.folder.isEmpty {
                 Label(FileManager.default.displayName(atPath: page.folder), systemImage: "folder")
                     .lineLimit(1).truncationMode(.middle).help(page.folder)
                     .font(.callout).foregroundStyle(.secondary)
+                    .padding(20)
                     .accessibilityLabel("Photo folder: \(FileManager.default.displayName(atPath: page.folder))")
             }
         }
-        .padding(20)
-        .frame(width: 480, height: 420)
         .toolbar { SettingsButton() }
         .onChange(of: page.ask) { _ in
             answer = core.page.answer
@@ -139,7 +141,7 @@ struct Content: View {
     private func questions(_ page: Page) -> some View {
         Form {
             Section {
-                TextField(page.ask, text: $answer, prompt: Text(page.hint)).focused($typing)
+                TextField(page.ask, text: $answer, prompt: Text(page.hint).foregroundColor(Color(nsColor: .placeholderTextColor))).focused($typing)
                 if !page.place.isEmpty {
                     Row(name: "Photo folder", value: page.place) {
                         Button("Change…") { core.choosePlace() }.accessibilityLabel("Change the photo folder")
@@ -164,7 +166,7 @@ struct Content: View {
             Button(page.button.capitalized + (page.pick ? "…" : "")) {
                 if page.pick { core.chooseFolder() } else { core.reply(page.ask.isEmpty ? "" : answer) }
             }
-            .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
+            .buttonStyle(.borderedProminent).tint(.rawzy).controlSize(.large).keyboardShortcut(.defaultAction)
         }
     }
 }
@@ -195,8 +197,12 @@ struct Problem: View {
     let text: String
 
     var body: some View {
-        Label(text, systemImage: "exclamationmark.triangle.fill").font(.subheadline).foregroundStyle(.red)
-            .fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Image(systemName: "exclamationmark.triangle.fill").accessibilityHidden(true)
+            Text(text)
+        }
+        .font(.subheadline).foregroundStyle(.red)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -244,13 +250,14 @@ struct Options: View {
                 }
             }
             Section {
-                Toggle("Automatic updates", isOn: Binding(get: { page.updates }, set: { core.setUpdates($0) }))
+                Toggle("Automatic updates", isOn: Binding(get: { page.updates }, set: { core.setUpdates($0) })).tint(.rawzy)
                 Toggle(isOn: Binding(get: { page.background }, set: { core.setBackground($0) })) {
                     Text("Background sync")
                     if core.loginRefused {
                         Text("Allow it in System Settings, General, Login Items.")
                     }
                 }
+                .tint(.rawzy)
             } footer: {
                 HStack {
                     Text(page.version.isEmpty ? "" : "Version \(page.version)")
