@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -30,6 +31,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(Bar);
+        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;   // room for the settings button
         AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
         AppWindow.SetIcon(_icon);
         BarIcon.ImageSource = new BitmapImage(new Uri(_icon));
@@ -43,7 +45,7 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) => _tray?.Dispose();
 
         double scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
-        AppWindow.Resize(new((int)(520 * scale), (int)(460 * scale)));
+        AppWindow.Resize(new((int)(520 * scale), (int)(520 * scale)));
         if (AppWindow.Presenter is OverlappedPresenter p)
         {
             p.PreferredMinimumWidth = (int)(480 * scale);
@@ -127,7 +129,7 @@ public sealed partial class MainWindow : Window
     void Show(View? v)
     {
         if (_view.Restart) return;
-        v ??= new View("Rawzy Companion stopped", "Quit and reopen it.", Folder: _view.Folder, Phones: _view.Phones, Updates: _view.Updates, Background: _view.Background, Version: _view.Version);
+        v ??= new View("Rawzy Companion stopped", "Quit and reopen it.", State: "problem", Folder: _view.Folder, Phones: _view.Phones, Updates: _view.Updates, Background: _view.Background, Version: _view.Version);
         bool newQuestion = v.Ask != "" && v.Ask != _view.Ask;
         _view = v;
         if (v.Restart)
@@ -149,12 +151,16 @@ public sealed partial class MainWindow : Window
         Wrong.Visibility = Seen(v.Error != "");
         Code.Visibility = Seen(v.Qr != null);
         if (v.Qr != null) ShowCode(v.Qr);
+        ShowSymbol(v);
         Place.Visibility = Seen(v.Place != "");
         PlacePath.Text = v.Place;
         Go.Content = v.Button;
         Go.Visibility = Seen(v.Button != "");
-        Go.Style = (Style)Application.Current.Resources[v.Ask != "" || v.Pick ? "AccentButtonStyle" : "DefaultButtonStyle"];
-        Folder.Text = v.Folder == "" ? "" : "Folder: " + (Path.GetFileName(v.Folder) is { Length: > 0 } name ? name : v.Folder);
+        Go.Style = (Style)Application.Current.Resources[v.Qr == null ? "AccentButtonStyle" : "DefaultButtonStyle"];
+        Folder.Text = Path.GetFileName(v.Folder) is { Length: > 0 } name ? name : v.Folder;
+        AutomationProperties.SetName(Folder, "Photo folder: " + Folder.Text);
+        ToolTipService.SetToolTip(Folder, v.Folder);
+        ShowFoot();
         FolderPath.Text = v.Folder == "" ? "None" : v.Folder;
         ShowPhones(v.Phones ?? []);
         if (Settings.Visibility == Visibility.Collapsed)   // while they are open, the person's choice counts
@@ -174,6 +180,22 @@ public sealed partial class MainWindow : Window
     }
 
     static Visibility Seen(bool yes) => yes ? Visibility.Visible : Visibility.Collapsed;
+
+    void ShowSymbol(View v)
+    {
+        Symbol.Visibility = Seen(v.Qr == null);
+        Symbol.Glyph = v.Pick ? "\uE8B7" : v.State switch
+        {
+            "done" => "\uE930",      // Completed
+            "problem" => "\uE7BA",   // Warning
+            "phone" => "\uE8EA",     // CellPhone
+            _ => "\uE895",           // Sync
+        };
+        // from the resources of the theme that is on now
+        Symbol.Style = (Style)Root.Resources[v.State == "problem" ? "ProblemSymbol" : "Symbol"];
+    }
+
+    void ShowFoot() => Foot.Visibility = Seen(Settings.Visibility == Visibility.Collapsed && _view.Folder != "");
 
     async void ShowCode(byte[] png)
     {
@@ -196,7 +218,8 @@ public sealed partial class MainWindow : Window
     void ShowSettings(bool yes)
     {
         Settings.Visibility = Seen(yes);
-        Sync.Visibility = Foot.Visibility = Seen(!yes);
+        Sync.Visibility = OpenSettings.Visibility = Seen(!yes);
+        ShowFoot();
         Bar.IsBackButtonVisible = yes;
     }
 
@@ -213,8 +236,8 @@ public sealed partial class MainWindow : Window
         {
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             text.Children.Add(new TextBlock { Text = p.Name, TextTrimming = TextTrimming.CharacterEllipsis });
-            text.Children.Add(new TextBlock { Text = p.Folder, TextWrapping = TextWrapping.Wrap, Style = (Style)SettingsList.Resources["Note"] });
-            if (p.Error != "") text.Children.Add(new TextBlock { Text = p.Error, TextWrapping = TextWrapping.Wrap, Style = (Style)SettingsList.Resources["Problem"] });
+            text.Children.Add(new TextBlock { Text = p.Folder, TextWrapping = TextWrapping.Wrap, Style = (Style)Root.Resources["Note"] });
+            if (p.Error != "") text.Children.Add(new TextBlock { Text = p.Error, TextWrapping = TextWrapping.Wrap, Style = (Style)Root.Resources["Problem"] });
 
             var folder = new Button { Content = "Change folder" };
             AutomationProperties.SetName(folder, "Change the folder for " + p.Name);
@@ -225,11 +248,16 @@ public sealed partial class MainWindow : Window
             ToolTipService.SetToolTip(unlink, "Unlink");
             unlink.Click += async (_, _) => { if (await AskUnlinkAsync(p)) await ChangeAsync("-unlink", p.Id); };
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { folder, unlink } };
-            Grid.SetColumn(buttons, 1);
+            Grid.SetColumn(buttons, 2);
+            Grid.SetColumn(text, 1);
+            var icon = new FontIcon { Glyph = "\uE8EA", FontSize = 20 };   // CellPhone
+            AutomationProperties.SetAccessibilityView(icon, AccessibilityView.Raw);
 
-            var card = new Grid { Style = (Style)SettingsList.Resources["Card"] };
+            var card = new Grid { Style = (Style)Root.Resources["Card"] };
+            card.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             card.ColumnDefinitions.Add(new ColumnDefinition());
             card.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            card.Children.Add(icon);
             card.Children.Add(text);
             card.Children.Add(buttons);
             Phones.Children.Add(card);
@@ -242,15 +270,23 @@ public sealed partial class MainWindow : Window
         _changing = true;
         try
         {
-            return await new ContentDialog
+            var ask = new ContentDialog
             {
                 XamlRoot = Content.XamlRoot,
                 Title = "Unlink " + phone.Name + "?",
                 Content = "Copied photos stay. Unlink on the phone too.",
                 PrimaryButtonText = "Unlink",
                 CloseButtonText = "Cancel",
-                DefaultButton = ContentDialogButton.Close
-            }.ShowAsync() == ContentDialogResult.Primary;
+                DefaultButton = ContentDialogButton.None   // a red Cancel would look like the dangerous one
+            };
+            bool focused = false;
+            ask.GotFocus += (_, _) =>   // on Cancel at first; when it opens, the buttons may not take it yet
+            {
+                if (focused || FocusManager.FindLastFocusableElement(ask) is not Control cancel) return;
+                focused = true;
+                cancel.Focus(FocusState.Programmatic);
+            };
+            return await ask.ShowAsync() == ContentDialogResult.Primary;
         }
         finally { _changing = false; }
     }

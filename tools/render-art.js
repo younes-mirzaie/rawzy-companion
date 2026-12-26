@@ -3,6 +3,7 @@
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 
 const root = path.join(__dirname, '..');
 const uri = name => 'data:image/svg+xml;base64,' + fs.readFileSync(path.join(root, 'art', name)).toString('base64');
@@ -32,6 +33,31 @@ function mac(side) {
   const k = side / 1024, plate = Math.round(824 * k / 2) * 2, at = (side - plate) / 2, unit = 24 * k;
   return `<div style="${box(at, at, plate, plate, `background:${PLATE};border-radius:${185 * k}px`)}"></div>` +
     img('picture.svg', (side - 24 * unit) / 2, (side - 24 * unit) / 2, 25 * unit, 24 * unit);
+}
+
+// the PNG with an alpha channel, which Chromium leaves out of an opaque one and Windows needs in an .ico
+async function rgba(page, side, png) {
+  const pixels = Buffer.from(await page.evaluate(async src => {
+    const i = new Image();
+    i.src = src;
+    await i.decode();
+    const c = new OffscreenCanvas(i.width, i.height).getContext('2d');
+    c.drawImage(i, 0, 0);
+    return [...c.getImageData(0, 0, i.width, i.height).data];
+  }, 'data:image/png;base64,' + png.toString('base64')));
+  const part = (type, data) => {
+    const named = Buffer.concat([Buffer.from(type, 'latin1'), data]), b = Buffer.alloc(named.length + 8);
+    b.writeUInt32BE(data.length, 0);
+    named.copy(b, 4);
+    b.writeUInt32BE(zlib.crc32(named), b.length - 4);
+    return b;
+  };
+  const head = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 8, 6, 0, 0, 0]);
+  head.writeUInt32BE(side, 0);
+  head.writeUInt32BE(side, 4);
+  const rows = [];   // each starts with 0: no filter
+  for (let y = 0; y < side; y++) rows.push(Buffer.from([0]), pixels.subarray(y * side * 4, (y + 1) * side * 4));
+  return Buffer.concat([png.subarray(0, 8), part('IHDR', head), part('IDAT', zlib.deflateSync(Buffer.concat(rows), { level: 9 })), part('IEND', Buffer.alloc(0))]);
 }
 
 function ico(images) {   // [side, png]
@@ -73,7 +99,7 @@ function icns(images) {   // [type, png]
   const save = (dir, name, data) => fs.writeFileSync(path.join(dir, name), data);
 
   const win = [];
-  for (const t of [16, 20, 24, 32, 40, 48, 64, 128, 256]) win.push([t, await draw(t, t, plated(t))]);
+  for (const t of [16, 20, 24, 32, 40, 48, 64, 128, 256]) win.push([t, await rgba(page, t, await draw(t, t, plated(t)))]);
   save(path.join(root, 'windows'), 'icon.ico', ico(win));
 
   const apple = [];

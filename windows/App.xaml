@@ -8,6 +8,15 @@
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
+            <!-- Rawzy's red in place of the accent color. WinUI fills with Dark1 in the light theme and
+                 with Light2, under black text, in the dark one; Dark2 and Light3 are for links. -->
+            <Color x:Key="SystemAccentColor">#C6292B</Color>
+            <Color x:Key="SystemAccentColorLight1">#DE4745</Color>
+            <Color x:Key="SystemAccentColorLight2">#F0605D</Color>
+            <Color x:Key="SystemAccentColorLight3">#FF9C98</Color>
+            <Color x:Key="SystemAccentColorDark1">#C6292B</Color>
+            <Color x:Key="SystemAccentColorDark2">#9B1B1E</Color>
+            <Color x:Key="SystemAccentColorDark3">#6A1012</Color>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

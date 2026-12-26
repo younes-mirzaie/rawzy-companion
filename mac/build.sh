@@ -2,7 +2,7 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 # If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 #
-# Builds ../out/Rawzy-Mac.zip for Apple silicon and Intel. Needs Xcode's tools and Go.
+# Builds ../out/Rawzy-Mac.zip for Apple silicon and Intel. Needs Xcode and Go.
 # VERSION, RELEASES and OUT are for testing updates: an older version that looks elsewhere for new ones.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -23,6 +23,8 @@ lipo -create "$work"/core-* -output "$app/Contents/MacOS/sync-core"
 lipo -create "$work"/app-* -output "$app/Contents/MacOS/Rawzy"
 sed "s/>VERSION</>$version</" Info.plist > "$app/Contents/Info.plist"
 cp icon.icns "$app/Contents/Resources/"
+xcrun actool Assets.xcassets --compile "$app/Contents/Resources" --platform macosx --minimum-deployment-target 13.0 \
+  --accent-color AccentColor --output-partial-info-plist "$work/assets.plist" > /dev/null
 # no Apple developer account: signed without a name, which Apple silicon needs to run it at all
 codesign --force --sign - "$app/Contents/MacOS/sync-core"
 codesign --force --sign - "$app"

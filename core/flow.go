@@ -70,7 +70,7 @@ func (s *screen) rest() (asked bool) {
 }
 
 func (s *screen) waiting() view {
-	v := view{Title: "Waiting for your phone", Button: "Sync now"}
+	v := view{Title: "Waiting for your phone", State: "phone", Button: "Sync now"}
 	if len(s.cfg.phones()) > 1 {
 		v.Title = "Waiting for your phones"
 	}
@@ -136,10 +136,10 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 	if len(synced) == 0 {
 		return s.rest()
 	}
-	v := view{Title: "Up to date", Button: "Sync again"}
+	v := view{Title: "Up to date", State: "done", Button: "Sync again"}
 	switch {
 	case len(problems) > 0:
-		v.Title, v.Button = "Sync stopped", "Try again"
+		v.Title, v.State, v.Button = "Sync stopped", "problem", "Try again"
 		if copied > 0 {
 			v.Detail = count(copied) + " copied. "
 		}
@@ -261,13 +261,13 @@ func (s *screen) connect() []*phone {
 			})
 			return []*phone{s.keep(p)}
 		}
-		v := view{Title: "Phone not found", Button: "Look again", Ask: "Phone address", Hint: "192.168.1.20",
+		v := view{Title: "Phone not found", State: "phone", Button: "Look again", Ask: "Phone address", Hint: "192.168.1.20",
 			Detail: nowhere + localNetworkHint()}
 		if len(phones) > 1 {
 			v.Title = "No phones found"
 		}
 		if err != nil && !errors.Is(err, errUnreachable) && !errors.Is(err, errMany) {
-			v.Title, v.Detail = "Couldn't connect", sentence(err)
+			v.Title, v.State, v.Detail = "Couldn't connect", "problem", sentence(err)
 		}
 		var pressed bool
 		if typed, pressed = s.wait(v, lookAgain); !pressed {
@@ -295,7 +295,7 @@ func (s *screen) keep(p *phone) *phone {
 // confirm lets the person name a new phone and see or change where its photos go, before any is
 // copied there.
 func (s *screen) confirm(mark string) {
-	v := view{Title: "Phone linked", Ask: "Name", Hint: "Phone", Button: "Start syncing"}
+	v := view{Title: "Phone linked", State: "done", Ask: "Name", Hint: "Phone", Button: "Start syncing"}
 	for {
 		phones := s.cfg.phones()
 		i := slices.IndexFunc(phones, func(l linked) bool { return l.mark() == mark })
