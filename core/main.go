@@ -1,7 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// The part of Rawzy that Windows and Mac share: finding the phone, pairing, copying and
+// The part of Rawzy that Windows and Mac share: finding the phone, linking, copying and
 // updating. The window of each system (../windows, ../mac) starts it and talks to it in lines of
 // JSON: a view to show on standard output, what the person did on standard input. It ends when the
 // window closes its input.
@@ -31,7 +31,6 @@ type view struct {
 	Answer     string     `json:"answer"`     // what the text box has at first
 	Error      string     `json:"error"`      // what was wrong with the last answer
 	QR         []byte     `json:"qr"`         // PNG of a QR code to show
-	Digits     bool       `json:"digits"`     // the text box takes the six digit code
 	Button     string     `json:"button"`     // or empty
 	Pick       bool       `json:"pick"`       // the button lets the person choose the folder
 	Place      string     `json:"place"`      // a new phone's folder, to confirm or change
@@ -137,7 +136,7 @@ func main() {
 	refusal := ""
 	if *chosen != "" && *phone != "" {
 		if user := cfg.setFolder(*phone, *chosen); user != "" {
-			refusal = "The folder wasn't changed: " + user + " already uses that one. Choose another."
+			refusal = user + " already uses that folder."
 		}
 	} else if *chosen != "" {
 		cfg.change(func() { cfg.Folder = *chosen }) // when it can't be kept, it asks again next time
@@ -191,7 +190,7 @@ func main() {
 		s.update(*app)
 	}
 	if cfg.base == "" {
-		s.put(view{Title: "Choose a folder for your photos", Detail: "New raw photos from your phone are copied there.", Button: "Choose folder", Pick: true})
+		s.put(view{Title: "Choose a photo folder", Button: "Choose folder", Pick: true})
 		select {} // the window starts this again with the folder
 	}
 	for _, l := range cfg.phones() {

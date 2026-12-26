@@ -70,13 +70,12 @@ func (s *screen) rest() (asked bool) {
 }
 
 func (s *screen) waiting() view {
-	v := view{Title: "Waiting for the phone", Button: "Sync now",
-		Detail: "New photos are copied when the phone is awake or charging on this Wi-Fi."}
+	v := view{Title: "Waiting for your phone", Button: "Sync now"}
 	if len(s.cfg.phones()) > 1 {
-		v.Title, v.Detail = "Waiting for your phones", "New photos are copied when a phone is awake or charging on this Wi-Fi."
+		v.Title = "Waiting for your phones"
 	}
 	if !s.synced.IsZero() {
-		v.Detail += " Last synced " + s.synced.Format("January 2 at 3:04 PM") + "."
+		v.Detail = "Last sync: " + s.synced.Format("January 2, 3:04 PM")
 	}
 	return v
 }
@@ -109,7 +108,6 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 	several := len(phones) > 1
 	var problems []string
 	var total, copied int
-	videos := false
 	synced := map[string]bool{}
 	for _, p := range there {
 		s.cfg.remember(p) // it may have a new address
@@ -119,8 +117,8 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 		}
 		l := phones[i]
 		synced[l.Token] = true
-		t, c, v, err := s.copyFrom(p, l, several)
-		total, copied, videos = total+t, copied+c, videos || v
+		t, c, err := s.copyFrom(p, l, several)
+		total, copied = total+t, copied+c
 		s.due[l.Token] = time.Now().Add(syncAgain)
 		switch {
 		case err == nil:
@@ -143,20 +141,18 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 	case len(problems) > 0:
 		v.Title, v.Button = "Sync stopped", "Try again"
 		if copied > 0 {
-			v.Detail = count(copied, videos) + " copied. "
+			v.Detail = count(copied) + " copied. "
 		}
 		v.Detail += strings.Join(problems, " ")
 	case total == 0:
-		v.Title, v.Detail = "Nothing to copy yet", "What is new on the phone is copied the next time you sync."
-	case copied == 0:
-		v.Detail = count(total, videos) + " from the phone."
-	default:
-		v.Detail = count(copied, videos) + " copied just now."
+		v.Title = "Nothing to copy yet"
+	case copied > 0:
+		v.Detail = count(copied) + " copied."
 	}
 	if asked {
 		for _, l := range phones {
 			if !slices.ContainsFunc(there, func(p *phone) bool { return p.token == l.Token }) {
-				v.Detail += " " + l.name() + " wasn't found."
+				v.Detail += " " + l.name() + " not found."
 			}
 		}
 	}
@@ -172,16 +168,16 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 }
 
 // copyFrom copies what is new on one phone. It returns how many photos the phone has, how many
-// were copied, and whether there are videos among them.
-func (s *screen) copyFrom(p *phone, l linked, several bool) (total, copied int, videos bool, err error) {
-	from := ""
+// were copied.
+func (s *screen) copyFrom(p *phone, l linked, several bool) (total, copied int, err error) {
+	title, from := "Checking for new items", ""
 	if several {
-		from = " from " + l.name()
+		title, from = "Checking "+l.name(), " from "+l.name()
 	}
-	s.put(view{Title: "Looking for new photos" + from, Busy: true, Progress: -1})
+	s.put(view{Title: title, Busy: true, Progress: -1})
 	photos, err := p.list()
 	if err != nil {
-		return 0, 0, false, err
+		return 0, 0, err
 	}
 	folder := s.cfg.folder(l)
 	if !filepath.IsAbs(l.Folder) && l.Folder != "" {
@@ -189,7 +185,7 @@ func (s *screen) copyFrom(p *phone, l linked, several bool) (total, copied int, 
 	}
 	// a folder on a drive that isn't there must not be made anew somewhere else
 	if i, err := os.Stat(folder); err != nil || !i.IsDir() {
-		return 0, 0, false, errors.New("the photo folder isn't there. Connect the drive it is on, or choose another folder in Settings")
+		return 0, 0, errors.New("photo folder not found. Connect its drive or choose another in Settings")
 	}
 	var faster func(time.Duration) bool
 	if p.direct && runtime.GOOS == "darwin" { // only the Mac app makes direct links
@@ -214,8 +210,7 @@ func (s *screen) copyFrom(p *phone, l linked, several bool) (total, copied int, 
 			Progress: float64(at.done) / float64(max(at.total, 1)),
 		})
 	})
-	videos = slices.ContainsFunc(photos, func(ph photo) bool { return strings.EqualFold(filepath.Ext(ph.Name), ".mov") })
-	return len(photos), copied, videos, err
+	return len(photos), copied, err
 }
 
 // stopDirect has the window end its direct links and stop looking, which takes battery.
@@ -232,13 +227,13 @@ func sentence(err error) string {
 	return strings.ToUpper(s[:1]) + s[1:] + "."
 }
 
-const nowhere = "Open Rawzy on the phone and turn on Web access. The phone and this computer must be on the same Wi-Fi."
+const nowhere = "Open Rawzy on your phone, on the same Wi-Fi."
 
 func localNetworkHint() string {
 	if runtime.GOOS != "darwin" {
 		return ""
 	}
-	return " Also check that Rawzy Companion is allowed in System Settings, Privacy & Security, Local Network."
+	return " Also check System Settings, Privacy & Security, Local Network."
 }
 
 // connect finds the linked phones, or links the first one. None when it gave up waiting, to sync in
@@ -249,7 +244,7 @@ func (s *screen) connect() []*phone {
 		return []*phone{s.keep(s.link(nil, false))}
 	}
 	for typed := ""; ; {
-		s.put(view{Title: "Looking for the phone", Busy: true, Progress: -1})
+		s.put(view{Title: "Finding your phone", Busy: true, Progress: -1})
 		there, stranger, err := find(typed, phones)
 		if len(there) > 0 {
 			return there
@@ -260,13 +255,13 @@ func (s *screen) connect() []*phone {
 			s.cfg.change(func() { s.cfg.Phones[0].Token = p.token })
 			return []*phone{s.keep(p)}
 		}
-		v := view{Title: "The phone wasn't found", Button: "Look again", Ask: "Phone address (optional)", Hint: "192.168.1.20",
+		v := view{Title: "Phone not found", Button: "Look again", Ask: "Phone address", Hint: "192.168.1.20",
 			Detail: nowhere + localNetworkHint()}
 		if len(phones) > 1 {
-			v.Title = "None of your phones was found"
+			v.Title = "No phones found"
 		}
 		if err != nil && !errors.Is(err, errUnreachable) && !errors.Is(err, errMany) {
-			v.Title, v.Detail = "Couldn't connect to the phone", sentence(err)
+			v.Title, v.Detail = "Couldn't connect", sentence(err)
 		}
 		var pressed bool
 		if typed, pressed = s.wait(v, lookAgain); !pressed {
@@ -282,13 +277,6 @@ func (s *screen) connect() []*phone {
 // keep remembers the phone and, when it is new, asks for its name and folder. When it can't be
 // kept, the phone has to be linked again next time.
 func (s *screen) keep(p *phone) *phone {
-	if p.name == "" { // after typing its code, it hasn't said yet
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		if known, err := hello(ctx, p.base, p.token); err == nil && known.known {
-			p = known
-		}
-		cancel()
-	}
 	s.cfg.remember(p)
 	for _, l := range s.cfg.phones() {
 		if l.Token == p.token && l.New {
@@ -301,8 +289,7 @@ func (s *screen) keep(p *phone) *phone {
 // confirm lets the person name a new phone and see or change where its photos go, before any is
 // copied there.
 func (s *screen) confirm(mark string) {
-	v := view{Title: "Your phone is linked", Detail: "Name it and check where its photos go.",
-		Ask: "Name", Hint: "Phone", Button: "Start syncing"}
+	v := view{Title: "Phone linked", Ask: "Name", Hint: "Phone", Button: "Start syncing"}
 	for {
 		phones := s.cfg.phones()
 		i := slices.IndexFunc(phones, func(l linked) bool { return l.mark() == mark })
@@ -315,7 +302,7 @@ func (s *screen) confirm(mark string) {
 		case folder := <-s.places:
 			v.Error = ""
 			if user := s.cfg.setFolder(mark, folder); user != "" {
-				v.Error = user + " already uses that folder. Choose another."
+				v.Error = user + " already uses that folder."
 			}
 		case name := <-s.answers:
 			s.cfg.confirm(mark, strings.TrimSpace(name))
@@ -336,14 +323,15 @@ func (s *screen) linkAnother() bool {
 var lookEvery = 3 * time.Second
 
 // link shows a QR code with a new key and waits until a phone knows that key, because it scanned the
-// code, or until the phone's own code is typed here instead. Another phone, after the first, links by
-// QR code only; the button then cancels, and it returns nil.
+// code. The person can cancel another phone, after the first, and then it returns nil.
 func (s *screen) link(near *phone, another bool) *phone {
 	k := make([]byte, 24)
 	rand.Read(k)
 	key := hex.EncodeToString(k)
-	v := view{Title: "Link your phone",
-		Detail: "On the phone, open Rawzy, then Web access, and tap Scan QR code."}
+	v := view{Title: "Scan with Rawzy on your phone"}
+	if another {
+		v.Button = "Cancel"
+	}
 	if c, err := qr.Encode("rawphotos:link?key="+key+"&name="+url.PathEscape(deviceName()), qr.M); err == nil {
 		v.QR = c.PNG()
 	}
@@ -365,36 +353,10 @@ func (s *screen) link(near *phone, another bool) *phone {
 			}
 		}
 	}()
-	// a phone that was near stays: it can miss a knock, and the typed address may be out of reach of scan
-	show := func() {
-		if another {
-			v.Button = "Cancel"
-		} else if near != nil && near.noCode {
-			v.Ask, v.Hint, v.Digits, v.Button = "", "", false, ""
-		} else if near != nil {
-			v.Ask, v.Hint, v.Digits, v.Button = "Or type the phone's code", "", true, "Link"
-		} else {
-			v.Ask, v.Hint, v.Digits, v.Button = "Phone address (optional)", "192.168.1.20", false, "Connect"
-		}
-		s.put(v)
-	}
-	if near != nil || another {
-		show()
-	} else {
-		s.put(v)
-	}
-	try := func(base string) *phone {
-		c, cancel := context.WithTimeout(ctx, 5*time.Second)
-		defer cancel()
-		p, err := hello(c, base, key)
-		if err != nil {
-			return nil
-		}
-		return p
-	}
+	s.put(v)
 	again := time.NewTicker(lookEvery)
 	defer again.Stop()
-	for first := true; ; {
+	for {
 		select {
 		case l := <-seen:
 			for _, p := range l {
@@ -402,42 +364,24 @@ func (s *screen) link(near *phone, another bool) *phone {
 					return p
 				}
 			}
+			// a phone that was near stays: it can miss a knock, and a typed address may be out of reach of scan
 			if near == nil && len(l) == 1 {
 				near = l[0]
-				show()
-			} else if first && near == nil {
-				show()
 			}
-			first = false
 		case <-again.C:
-			if near != nil {
-				if p := try(near.base); p != nil && p.known {
-					return p
-				}
+			if near == nil {
+				continue
 			}
-		case text := <-s.answers:
+			c, cancel := context.WithTimeout(ctx, 5*time.Second)
+			p, err := hello(c, near.base, key)
+			cancel()
+			if err == nil && p.known {
+				return p
+			}
+		case <-s.answers:
 			if another {
 				return nil
 			}
-			text = strings.TrimSpace(text)
-			v.Error = ""
-			if near != nil {
-				err := near.pair(text)
-				if err == nil {
-					return near
-				}
-				v.Error = sentence(err)
-				if errors.Is(err, errUnreachable) {
-					near = nil
-				}
-			} else if base, err := baseURL(text); err != nil {
-				v.Error = sentence(err)
-			} else if near = try(base); near == nil {
-				v.Error = "Rawzy didn't answer there. " + nowhere
-			} else if near.known {
-				return near
-			}
-			show()
 		}
 	}
 }

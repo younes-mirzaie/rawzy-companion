@@ -15,6 +15,6 @@
 	<key>NSBonjourServices</key><array><string>_rawzy._tcp</string></array>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSHumanReadableCopyright</key><string>Licensed under MPL-2.0</string>
-	<key>NSLocalNetworkUsageDescription</key><string>Rawzy Companion finds your phone on this network and copies its raw photos.</string>
+	<key>NSLocalNetworkUsageDescription</key><string>Syncs with your phone.</string>
 </dict>
 </plist>

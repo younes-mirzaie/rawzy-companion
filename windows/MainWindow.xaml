@@ -33,7 +33,7 @@
                     </Border>
                     <StackPanel Grid.Column="1" Spacing="16">
                         <StackPanel x:Name="Question" Spacing="4">
-                            <TextBox x:Name="Answer" KeyDown="Answer_KeyDown" />
+                            <TextBox x:Name="Answer" InputScope="Url" KeyDown="Answer_KeyDown" />
                             <TextBlock x:Name="Wrong" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"
                                        Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
                         </StackPanel>
@@ -85,25 +85,19 @@
                     </StackPanel>
                     <Button Grid.Column="1" Content="Change" Click="Change_Click" AutomationProperties.Name="Change the photo folder" />
                 </Grid>
-                <Grid x:Name="NoPhone" Style="{StaticResource Card}">
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="Linked phone" />
-                        <TextBlock Text="None" Style="{StaticResource Note}" />
-                    </StackPanel>
-                </Grid>
                 <StackPanel x:Name="Phones" Spacing="4" />
                 <Button x:Name="LinkAnother" Content="Link another phone" Margin="0,4,0,8" Click="LinkAnother_Click" />
                 <Grid Style="{StaticResource Card}" ColumnDefinitions="*,Auto">
-                    <TextBlock Text="Update automatically" VerticalAlignment="Center" />
-                    <ToggleSwitch x:Name="AutoUpdate" Grid.Column="1" MinWidth="0" Toggled="AutoUpdate_Toggled" AutomationProperties.Name="Update automatically" />
+                    <TextBlock Text="Automatic updates" VerticalAlignment="Center" />
+                    <ToggleSwitch x:Name="AutoUpdate" Grid.Column="1" MinWidth="0" Toggled="AutoUpdate_Toggled" AutomationProperties.Name="Automatic updates" />
                 </Grid>
                 <Grid Style="{StaticResource Card}" ColumnDefinitions="*,Auto">
-                    <TextBlock Text="Sync in the background" VerticalAlignment="Center" />
-                    <ToggleSwitch x:Name="InBackground" Grid.Column="1" MinWidth="0" Toggled="InBackground_Toggled" AutomationProperties.Name="Sync in the background" />
+                    <TextBlock Text="Background sync" VerticalAlignment="Center" />
+                    <ToggleSwitch x:Name="InBackground" Grid.Column="1" MinWidth="0" Toggled="InBackground_Toggled" AutomationProperties.Name="Background sync" />
                 </Grid>
                 <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="8" Margin="0,8,0,0">
                     <TextBlock x:Name="VersionText" VerticalAlignment="Center" Style="{StaticResource Note}" />
-                    <HyperlinkButton Grid.Column="1" Content="Open source, Mozilla Public License 2.0" FontSize="12" Padding="4,2"
+                    <HyperlinkButton Grid.Column="1" Content="Source code (MPL 2.0)" FontSize="12" Padding="4,2"
                                      NavigateUri="https://github.com/younes-mirzaie/rawzy-companion" />
                 </Grid>
             </StackPanel>

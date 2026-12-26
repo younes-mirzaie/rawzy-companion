@@ -108,7 +108,7 @@ func update(app string, s *screen) bool {
 		return false
 	}
 	if replace(app, b) != nil {
-		s.notice = "Version " + best + " is out, but this copy couldn't replace itself. Download it from GitHub."
+		s.notice = "Couldn't update to " + best + ". Download it from GitHub."
 		return false
 	}
 	return true

@@ -25,11 +25,11 @@ import (
 const defaultPort = "8096"
 
 var (
-	errPair        = errors.New("the phone doesn't know this computer any more. Try again to pair with it")
-	errUnreachable = errors.New("can't reach the phone. Check that Rawzy is open there with Web access on, and that both are on the same Wi-Fi")
-	errPausing     = errors.New("the phone is pausing. Try again in a moment")
-	errDiffers     = errors.New("a copy differs from the original on the phone. Try again to copy it once more")
-	errStopped     = errors.New("the copy stopped early. Keep Rawzy open on the phone, then try again")
+	errPair        = errors.New("unlinked on the phone")
+	errUnreachable = errors.New("can't reach the phone. Open Rawzy on the same Wi-Fi")
+	errPausing     = errors.New("phone is busy")
+	errDiffers     = errors.New("a copy didn't match the original")
+	errStopped     = errors.New("copy interrupted. Keep Rawzy open on the phone")
 )
 
 // phoneLeft is whether err only means that the phone went away, not that something is wrong here.
@@ -58,8 +58,7 @@ type photo struct {
 type phone struct {
 	base, token string
 	name        string // what it calls itself, once known; newer phones say
-	known       bool   // it proved that this computer is paired with it
-	noCode      bool   // it links by QR code only
+	known       bool   // it proved that this computer is linked to it
 	direct      bool   // it can be reached by a direct link too
 	waits       bool   // it has a sync button that this side can wait for
 	wifi        string // its base on Wi-Fi, while base is a direct link
@@ -67,7 +66,7 @@ type phone struct {
 
 // baseURL turns what someone typed (192.168.1.20, http://192.168.1.20:8096/) into http://host:port.
 func baseURL(typed string) (string, error) {
-	bad := errors.New("that doesn't look like an address. It looks like 192.168.1.20")
+	bad := errors.New("enter an address like 192.168.1.20")
 	s := strings.TrimSpace(typed)
 	if !strings.Contains(s, "://") {
 		s = "http://" + s
@@ -139,7 +138,7 @@ func (p *phone) do(ctx context.Context, method, path, body string, headers ...st
 	}
 	msg, _ := io.ReadAll(io.LimitReader(a.Body, 300))
 	if len(msg) == 0 {
-		return nil, errors.New("the phone couldn't answer. Try again")
+		return nil, errors.New("the phone couldn't answer")
 	}
 	return nil, errors.New(strings.TrimSuffix(string(msg), "."))
 }
@@ -154,26 +153,9 @@ func (p *phone) list() ([]photo, error) {
 	defer a.Body.Close()
 	var l []photo
 	if json.NewDecoder(a.Body).Decode(&l) != nil {
-		return nil, errors.New("the answer didn't come from Rawzy. Check the address")
+		return nil, errors.New("the phone couldn't answer")
 	}
 	return l, nil
-}
-
-func (p *phone) pair(code string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	a, err := p.do(ctx, "POST", "/api/pair", code)
-	if err != nil {
-		return err
-	}
-	defer a.Body.Close()
-	for _, c := range a.Cookies() {
-		if c.Name == "raws" {
-			p.token = c.Value
-			return nil
-		}
-	}
-	return errors.New("the answer didn't come from Rawzy. Check the address")
 }
 
 // prove tells the phone the SHA-256 of a copy, which the phone compares with its own photo.

@@ -129,7 +129,7 @@ struct Content: View {
             Spacer(minLength: 0)
             HStack {
                 if !page.folder.isEmpty {
-                    Text("Photos go to \(FileManager.default.displayName(atPath: page.folder))")
+                    Text("Folder: \(FileManager.default.displayName(atPath: page.folder))")
                         .lineLimit(1).truncationMode(.middle).help(page.folder)
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -141,7 +141,7 @@ struct Content: View {
         .frame(width: 460, height: 380, alignment: .topLeading)
         .onChange(of: page.ask) { _ in
             answer = core.page.answer
-            typing = core.page.digits || !core.page.place.isEmpty
+            typing = !core.page.place.isEmpty
         }
     }
 }
@@ -171,10 +171,9 @@ struct Options: View {
         Form {
             Section {
                 if page.phones.isEmpty {  // each phone has its own folder
-                    row("Photo folder", page.folder.isEmpty ? "Not chosen yet" : page.folder) {
+                    row("Photo folder", page.folder.isEmpty ? "None" : page.folder) {
                         Button("Change…") { core.chooseFolder() }.accessibilityLabel("Change the photo folder")
                     }
-                    row("Linked phone", "None") {}
                 }
                 ForEach(page.phones) { phone in
                     row(phone.name, phone.folder, error: phone.error) {
@@ -189,17 +188,17 @@ struct Options: View {
                         openWindow(id: "main")  // it shows the QR code
                     }
                 }
-                Toggle("Update automatically", isOn: Binding(get: { page.updates }, set: { core.setUpdates($0) }))
+                Toggle("Automatic updates", isOn: Binding(get: { page.updates }, set: { core.setUpdates($0) }))
                 Toggle(isOn: Binding(get: { page.background }, set: { core.setBackground($0) })) {
-                    Text("Sync in the background")
+                    Text("Background sync")
                     if core.loginRefused {
-                        Text("macOS didn't let Rawzy Companion open at login. Add it in System Settings, General, Login Items.")
+                        Text("Allow it in System Settings, General, Login Items.")
                     }
                 }
             } footer: {
                 HStack {
                     Text(page.version.isEmpty ? "" : "Version \(page.version)")
-                    Link("Open source, Mozilla Public License 2.0",
+                    Link("Source code (MPL 2.0)",
                          destination: URL(string: "https://github.com/younes-mirzaie/rawzy-companion")!)
                     Spacer()
                 }
@@ -211,9 +210,9 @@ struct Options: View {
         .fixedSize(horizontal: false, vertical: true)
         .confirmationDialog("Unlink \(unlinking?.name ?? "phone")?", isPresented: Binding(get: { unlinking != nil }, set: { if !$0 { unlinking = nil } }),
                             presenting: unlinking) { phone in
-            Button("Unlink phone", role: .destructive) { core.unlink(phone) }
-        } message: { phone in
-            Text("This Mac stops syncing \(phone.name) until you link it again. Your copied photos stay. This Mac stays in the phone's list until you unlink it there too.")
+            Button("Unlink", role: .destructive) { core.unlink(phone) }
+        } message: { _ in
+            Text("Copied photos stay. Unlink on the phone too.")
         }
     }
 

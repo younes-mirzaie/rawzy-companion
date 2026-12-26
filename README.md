@@ -10,7 +10,7 @@ to a folder on your computer over local network.
    Rawzy Companion to Applications on a Mac, then open the app.
    It isn't signed, so allow it the first time: **More info**, **Run anyway** on Windows, or **System Settings**,
    **Privacy & Security**, **Open Anyway** on a Mac.
-2. In Rawzy on the phone, turn on **Web access** and scan the QR code on the computer.
+2. In Rawzy on the phone, scan the QR code on the computer.
 
 ## Build it
 

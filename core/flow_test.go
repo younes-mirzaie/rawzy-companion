@@ -57,7 +57,7 @@ func TestBackgroundGoesOnAfterPauses(t *testing.T) {
 	if n := names(t, c.base); len(n) != 3 || s.synced.IsZero() {
 		t.Fatal(n, seen)
 	}
-	if seen[0] != "Waiting for the phone" || seen[len(seen)-1] != "Up to date" {
+	if seen[0] != "Waiting for your phone" || seen[len(seen)-1] != "Up to date" {
 		t.Fatal(seen)
 	}
 }

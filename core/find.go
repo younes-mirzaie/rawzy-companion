@@ -32,7 +32,7 @@ func who(token string) string {
 	return hex.EncodeToString(h[:8])
 }
 
-// hello asks whether Rawzy answers at base and whether it is the paired phone. The token itself
+// hello asks whether Rawzy answers at base and whether it is the linked phone. The token itself
 // isn't sent: the phone proves that it knows it, so another device at the old address learns nothing.
 func hello(ctx context.Context, base, token string) (*phone, error) {
 	n := make([]byte, 16)
@@ -51,25 +51,23 @@ func hello(ctx context.Context, base, token string) (*phone, error) {
 	defer a.Body.Close()
 	var answer struct {
 		App, Proof, Name string
-		Code             *bool // false on a phone without a typed code; older ones don't say
 		Direct, Wait     bool
 	}
 	if a.StatusCode == http.StatusUnauthorized {
-		return nil, errors.New("that phone needs a newer Rawzy. Update it in Unesbrews")
+		return nil, errors.New("update Rawzy on the phone in Unesbrews")
 	}
 	// the phone app's first name stays its name here, for older versions of either side
 	if a.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(a.Body, 4096)).Decode(&answer) != nil || answer.App != "Raw Photos" {
 		return nil, errOther
 	}
-	noCode := answer.Code != nil && !*answer.Code
 	key := sha256.Sum256([]byte(token))
 	mac := hmac.New(sha256.New, key[:])
 	mac.Write([]byte(nonce))
 	proof, _ := hex.DecodeString(answer.Proof)
 	if token == "" || !hmac.Equal(proof, mac.Sum(nil)) {
-		return &phone{base: base, noCode: noCode}, nil
+		return &phone{base: base}, nil
 	}
-	return &phone{base: base, token: token, name: answer.Name, known: true, noCode: noCode, direct: answer.Direct, waits: answer.Wait}, nil
+	return &phone{base: base, token: token, name: answer.Name, known: true, direct: answer.Direct, waits: answer.Wait}, nil
 }
 
 // lastKnown asks all the phones at once at their last addresses. It returns those that answer, in
@@ -113,7 +111,7 @@ func find(typed string, phones []linked) (there []*phone, stranger *phone, err e
 		defer cancel()
 		p, err := helloAny(ctx, base, tokens(phones))
 		if errors.Is(err, errOther) {
-			err = errors.New("the answer didn't come from Rawzy. Check the address")
+			err = errors.New("no Rawzy at that address")
 		}
 		if err != nil {
 			return nil, nil, err

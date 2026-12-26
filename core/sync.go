@@ -14,17 +14,11 @@ import (
 	"time"
 )
 
-func count(n int, videos bool) string {
-	if videos {
-		if n == 1 {
-			return "1 file"
-		}
-		return fmt.Sprintf("%d photos and videos", n)
-	}
+func count(n int) string {
 	if n == 1 {
-		return "1 raw photo"
+		return "1 item"
 	}
-	return fmt.Sprintf("%d raw photos", n)
+	return fmt.Sprintf("%d items", n)
 }
 
 func size(b int64) string {
@@ -66,7 +60,7 @@ func syncTo(folder string, p *phone, photos []photo, faster func(wait time.Durat
 			}
 			continue
 		} else if !os.IsNotExist(err) {
-			return 0, errors.New("this folder can't be read. Move Rawzy Companion to another folder and open it there")
+			return 0, errors.New("can't read the photo folder. Choose another in Settings")
 		}
 		todo = append(todo, ph)
 		at.total += ph.Size
@@ -132,9 +126,9 @@ func removeUnfinished() {
 func copyOne(folder string, p *phone, ph photo, step func(int)) error {
 	cantWrite := func(err error) error {
 		if os.IsPermission(err) {
-			return errors.New("this folder can't be written to. Move Rawzy Companion to another folder, or allow it to save here, then try again")
+			return errors.New("can't save to the photo folder. Choose another in Settings")
 		}
-		return errors.New("couldn't save " + ph.Name + ". Check that the drive has enough free space")
+		return errors.New("couldn't save " + ph.Name + ". The drive may be full")
 	}
 	copying.Lock()
 	defer copying.Unlock()

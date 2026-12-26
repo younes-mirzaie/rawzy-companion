@@ -127,7 +127,7 @@ public sealed partial class MainWindow : Window
     void Show(View? v)
     {
         if (_view.Restart) return;
-        v ??= new View("Rawzy Companion stopped", "Close it and open it again.", Folder: _view.Folder, Phones: _view.Phones, Updates: _view.Updates, Background: _view.Background, Version: _view.Version);
+        v ??= new View("Rawzy Companion stopped", "Quit and reopen it.", Folder: _view.Folder, Phones: _view.Phones, Updates: _view.Updates, Background: _view.Background, Version: _view.Version);
         bool newQuestion = v.Ask != "" && v.Ask != _view.Ask;
         _view = v;
         if (v.Restart)
@@ -147,7 +147,6 @@ public sealed partial class MainWindow : Window
         Question.Visibility = Seen(v.Ask != "");
         Wrong.Text = v.Error;
         Wrong.Visibility = Seen(v.Error != "");
-        Answer.InputScope = new InputScope { Names = { new InputScopeName(v.Digits ? InputScopeNameValue.Number : InputScopeNameValue.Url) } };
         Code.Visibility = Seen(v.Qr != null);
         if (v.Qr != null) ShowCode(v.Qr);
         Place.Visibility = Seen(v.Place != "");
@@ -155,8 +154,8 @@ public sealed partial class MainWindow : Window
         Go.Content = v.Button;
         Go.Visibility = Seen(v.Button != "");
         Go.Style = (Style)Application.Current.Resources[v.Ask != "" || v.Pick ? "AccentButtonStyle" : "DefaultButtonStyle"];
-        Folder.Text = v.Folder == "" ? "" : "Photos go to " + (Path.GetFileName(v.Folder) is { Length: > 0 } name ? name : v.Folder);
-        FolderPath.Text = v.Folder == "" ? "Not chosen yet" : v.Folder;
+        Folder.Text = v.Folder == "" ? "" : "Folder: " + (Path.GetFileName(v.Folder) is { Length: > 0 } name ? name : v.Folder);
+        FolderPath.Text = v.Folder == "" ? "None" : v.Folder;
         ShowPhones(v.Phones ?? []);
         if (Settings.Visibility == Visibility.Collapsed)   // while they are open, the person's choice counts
         {
@@ -170,7 +169,7 @@ public sealed partial class MainWindow : Window
         }
         VersionText.Text = v.Version == "" ? "" : "Version " + v.Version;
         if (newQuestion) Answer.Text = v.Answer;
-        if (v.Digits || newQuestion && v.Place != "") { Answer.Focus(FocusState.Programmatic); Answer.SelectAll(); }
+        if (newQuestion && v.Place != "") { Answer.Focus(FocusState.Programmatic); Answer.SelectAll(); }
         else if (v.Button != "") Go.Focus(FocusState.Programmatic);
     }
 
@@ -205,7 +204,7 @@ public sealed partial class MainWindow : Window
     /// so that a sync in the meantime doesn't close the question about unlinking.</summary>
     void ShowPhones(IReadOnlyList<LinkedPhone> phones)
     {
-        NoPhone.Visibility = FolderCard.Visibility = Seen(phones.Count == 0);   // each phone has its own folder
+        FolderCard.Visibility = Seen(phones.Count == 0);   // each phone has its own folder
         LinkAnother.Visibility = Seen(phones.Count > 0);
         if (phones.SequenceEqual(_phones)) return;
         _phones = phones;
@@ -247,7 +246,7 @@ public sealed partial class MainWindow : Window
             {
                 XamlRoot = Content.XamlRoot,
                 Title = "Unlink " + phone.Name + "?",
-                Content = "This computer stops syncing it until you link it again. Your copied photos stay. This computer stays in the phone's list until you unlink it there too.",
+                Content = "Copied photos stay. Unlink on the phone too.",
                 PrimaryButtonText = "Unlink",
                 CloseButtonText = "Cancel",
                 DefaultButton = ContentDialogButton.Close

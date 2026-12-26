@@ -15,7 +15,6 @@ struct Page: Decodable {
     var answer = ""
     var error = ""
     var qr: Data?
-    var digits = false
     var pick = false
     var place = ""
     var button = ""
@@ -118,23 +117,22 @@ final class Core: ObservableObject {
 
     /// Lets the person choose the folder, for one phone or for all to come, and starts over with it.
     func chooseFolder(for phone: LinkedPhone? = nil) {
-        guard let folder = pickFolder(phone.map { "Choose the folder for \($0.name)." } ?? "Choose the folder for your raw photos.") else { return }
+        guard let folder = pickFolder() else { return }
         startOver(["-folder", folder.path] + (phone.map { ["-phone", $0.id] } ?? []))
     }
 
     /// The same for the phone that was just linked, which the core is still asking about.
     func choosePlace() {
-        guard let folder = pickFolder("Choose the folder for this phone."), !page.place.isEmpty else { return }
+        guard let folder = pickFolder(), !page.place.isEmpty else { return }
         send(["place": folder.path])
     }
 
-    private func pickFolder(_ message: String) -> URL? {
+    private func pickFolder() -> URL? {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.prompt = "Choose"
-        panel.message = message
         return panel.runModal() == .OK ? panel.url : nil
     }
 
@@ -170,7 +168,7 @@ final class Core: ObservableObject {
 
     private func stopped() {
         guard !page.restart else { return }
-        page = Page(title: "Rawzy Companion stopped", detail: "Quit it and open it again.", busy: false,
+        page = Page(title: "Rawzy Companion stopped", detail: "Quit and reopen it.", busy: false,
                     folder: page.folder, phones: page.phones, updates: page.updates, background: page.background, version: page.version)
     }
 
