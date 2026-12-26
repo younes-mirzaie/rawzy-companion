@@ -185,7 +185,7 @@ func neighbors() []string { return neighborsOf(nil) }
 
 // places are where the missing phones can be: where Rawzy answers to its name, and then all around.
 func places(missing []linked) (hosts []string) {
-	hosts = announced(time.Second)
+	hosts = announced()
 	for _, h := range neighborsOf(missing) {
 		if !slices.Contains(hosts, h) {
 			hosts = append(hosts, h)

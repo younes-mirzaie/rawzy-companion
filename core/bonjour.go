@@ -17,10 +17,13 @@ import (
 // rawzyService is what Rawzy calls itself on the network.
 const rawzyService = "_rawzy._tcp.local."
 
+// how long the answers may take
+var announceWait = time.Second
+
 // announced asks the networks this computer is on, by Bonjour, which addresses Rawzy has there. That
 // finds a phone on a network of any size, but any device can answer, so hello still has to tell
 // whether it is a linked phone.
-func announced(wait time.Duration) (hosts []string) {
+func announced() (hosts []string) {
 	q := dnsmessage.Message{Questions: []dnsmessage.Question{{Name: dnsmessage.MustNewName(rawzyService),
 		Type: dnsmessage.TypePTR, Class: dnsmessage.ClassINET}}}
 	ask, err := q.Pack()
@@ -45,7 +48,7 @@ func announced(wait time.Duration) (hosts []string) {
 			if ipv4.NewPacketConn(c).SetMulticastInterface(&f) != nil {
 				return
 			}
-			c.SetDeadline(time.Now().Add(wait))
+			c.SetDeadline(time.Now().Add(announceWait))
 			if _, err := c.WriteTo(ask, &net.UDPAddr{IP: net.IPv4(224, 0, 0, 251), Port: 5353}); err != nil {
 				return
 			}

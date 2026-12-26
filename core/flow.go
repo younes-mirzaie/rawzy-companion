@@ -141,7 +141,7 @@ func (s *screen) nearby(phones []linked) []*phone {
 	}
 	s.scanning.Lock()
 	defer s.scanning.Unlock()
-	hosts, network := announced(time.Second), strings.Join(neighbors(), " ")
+	hosts, network := announced(), strings.Join(neighbors(), " ")
 	if network != s.scanned || time.Since(s.scannedAt) >= 10*time.Minute {
 		s.scanned, s.scannedAt = network, time.Now()
 		hosts = append(hosts, neighborsOf(missing)...)

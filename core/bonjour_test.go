@@ -14,6 +14,9 @@ import (
 	"golang.org/x/net/dns/dnsmessage"
 )
 
+// No phone answers the tests by Bonjour.
+func init() { announceWait = 5 * time.Millisecond }
+
 func TestAddressesInAnAnswer(t *testing.T) {
 	answer := func(service string, ips ...[4]byte) []byte {
 		m := dnsmessage.Message{Header: dnsmessage.Header{Response: true}, Answers: []dnsmessage.Resource{{
