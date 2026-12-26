@@ -279,7 +279,13 @@ public sealed partial class MainWindow : Window
                 CloseButtonText = "Cancel",
                 DefaultButton = ContentDialogButton.None   // a red Cancel would look like the dangerous one
             };
-            ask.Opened += (_, _) => (FocusManager.FindLastFocusableElement(ask) as Control)?.Focus(FocusState.Programmatic);
+            bool focused = false;
+            ask.GotFocus += (_, _) =>   // on Cancel at first; when it opens, the buttons may not take it yet
+            {
+                if (focused || FocusManager.FindLastFocusableElement(ask) is not Control cancel) return;
+                focused = true;
+                cancel.Focus(FocusState.Programmatic);
+            };
             return await ask.ShowAsync() == ContentDialogResult.Primary;
         }
         finally { _changing = false; }
