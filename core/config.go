@@ -4,6 +4,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -15,8 +17,8 @@ import (
 
 // linked is one phone whose photos come here.
 type linked struct {
-	Address string `json:"address"` // where it was last
-	Token   string `json:"token"`
+	Address string `json:"address"`          // where it was last
+	Key     string `json:"key"`              // from the QR code; empty when it was linked before syncing was encrypted
 	Name    string `json:"name,omitempty"`   // what it calls itself; empty when it doesn't say
 	Called  string `json:"called,omitempty"` // the person's own name for it
 	Folder  string `json:"folder,omitempty"` // a whole path when it was chosen; otherwise inside the photo folder, or empty for that itself
@@ -34,10 +36,17 @@ func (l linked) name() string {
 	return "Phone"
 }
 
-// mark names a phone to the window without giving its token away.
-func (l linked) mark() string { return who(l.Token) }
+// mark names a phone to the window without giving its key away.
+func (l linked) mark() string {
+	id := l.Key
+	if id == "" {
+		id = l.Address + " " + l.Name
+	}
+	h := sha256.Sum256([]byte(id))
+	return hex.EncodeToString(h[:8])
+}
 
-// config is kept in the user's own settings folder, not next to the photos, because the tokens
+// config is kept in the user's own settings folder, not next to the photos, because the keys
 // open the phones' photos to whoever has them.
 type config struct {
 	mu         sync.Mutex // the settings can change while a sync runs
@@ -92,28 +101,38 @@ func sameFolder(a, b string) bool {
 	return err == nil && err2 == nil && os.SameFile(x, y)
 }
 
-// remember adds a phone, or updates the one with the same token. The first gets the photo folder
+// known finds a phone among those that are kept. Linked once more, the same phone has a new key, and
+// since an update it may say its whole name, like iPhone 13 instead of iPhone or nothing.
+func (c *config) known(p *phone, address string) *linked {
+	for _, same := range []func(l linked) bool{
+		func(l linked) bool { return l.Key == p.key },
+		func(l linked) bool { return l.Address == address && strings.HasPrefix(p.name, l.Name) },
+		func(l linked) bool { return l.Key == "" && strings.HasPrefix(p.name, l.Name) },
+	} {
+		if i := slices.IndexFunc(c.Phones, same); i >= 0 {
+			return &c.Phones[i]
+		}
+	}
+	return nil
+}
+
+// remember adds a phone, or updates it when it is there already. The first gets the photo folder
 // itself and the others a folder of their own in it.
 func (c *config) remember(p *phone) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	address := strings.TrimPrefix(p.base, "http://")
-	for i := range c.Phones {
-		l := &c.Phones[i]
-		// the same phone linked once more has a new token, and since an update it may say its whole
-		// name, like iPhone 13 instead of iPhone or nothing
-		if l.Token == p.token || l.Address == address && strings.HasPrefix(p.name, l.Name) {
-			if l.Token != p.token || l.Address != address || p.name != "" && l.Name != p.name || l.Waits != p.waits {
-				l.Address, l.Token, l.Waits = address, p.token, p.waits
-				if p.name != "" {
-					l.Name = p.name
-				}
-				c.save()
+	if l := c.known(p, address); l != nil {
+		if l.Key != p.key || l.Address != address || p.name != "" && l.Name != p.name || l.Waits != p.waits {
+			l.Address, l.Key, l.Waits = address, p.key, p.waits
+			if p.name != "" {
+				l.Name = p.name
 			}
-			return
+			c.save()
 		}
+		return
 	}
-	l := linked{Address: address, Token: p.token, Name: p.name, Waits: p.waits, New: true}
+	l := linked{Address: address, Key: p.key, Name: p.name, Waits: p.waits, New: true}
 	if len(c.Phones) > 0 {
 		taken := func(folder string) bool {
 			return slices.ContainsFunc(c.Phones, func(o linked) bool { return sameFolder(c.folder(o), c.folder(linked{Folder: folder})) })
@@ -147,10 +166,19 @@ func (c *config) confirm(mark, name string) {
 	})
 }
 
+// phones are those that can sync.
 func (c *config) phones() []linked {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return slices.Clone(c.Phones)
+	return slices.DeleteFunc(slices.Clone(c.Phones), func(l linked) bool { return l.Key == "" })
+}
+
+// outdated is whether a phone has to be linked again, because it was linked before syncing was
+// encrypted. It keeps its name and folder.
+func (c *config) outdated() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.ContainsFunc(c.Phones, func(l linked) bool { return l.Key == "" })
 }
 
 // folderName makes a phone's name fit for a folder on every system.
@@ -189,9 +217,10 @@ func (c *config) shown() (phones []phoneRow, updates, background bool) {
 
 // watching is whether to sync without being asked. Without a phone, the QR code shows instead.
 func (c *config) watching() bool {
+	phones := c.phones()
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.Background && len(c.Phones) > 0
+	return c.Background && len(phones) > 0
 }
 
 func configPath() (string, error) {
@@ -208,8 +237,6 @@ func loadConfig() *config {
 	if path, err := configPath(); err == nil {
 		if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, c) != nil {
 			c = &config{}
-		} else if old := (linked{}); len(c.Phones) == 0 && json.Unmarshal(b, &old) == nil && old.Token != "" {
-			c.Phones = []linked{{Address: old.Address, Token: old.Token}} // before 0.8 there was one phone
 		}
 	}
 	return c

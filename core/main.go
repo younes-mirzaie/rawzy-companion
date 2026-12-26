@@ -59,7 +59,7 @@ type screen struct {
 
 	// for syncing in the background
 	last      view                 // what is shown
-	due       map[string]time.Time // when to look for each phone again, by token
+	due       map[string]time.Time // when to look for each phone again, by key
 	synced    time.Time            // when everything on a phone was copied
 	result    view                 // of the last sync
 	resultAt  time.Time
@@ -198,6 +198,7 @@ func main() {
 			s.confirm(l.mark())
 		}
 	}
+	s.renew()
 	for asked := *link && s.linkAnother(); ; {
 		// the new version syncs when it starts; a phone that called wants its list asked for right away
 		if s.caller == nil && time.Since(s.checked) > lookForUpdate {

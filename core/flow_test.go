@@ -4,12 +4,8 @@
 package main
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -25,17 +21,14 @@ func TestBackgroundGoesOnAfterPauses(t *testing.T) {
 	}
 	defer func(a, b, c time.Duration) { lookAgain, syncAgain, goOn = a, b, c }(lookAgain, syncAgain, goOn)
 	lookAgain, syncAgain, goOn = 20*time.Millisecond, 20*time.Millisecond, 20*time.Millisecond
-	key := sha256.Sum256([]byte("mine"))
 	var raws, hellos atomic.Int32
-	phone := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	phone := newPhone(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/api/hello":
 			if hellos.Add(1) < 3 {
 				panic(http.ErrAbortHandler) // asleep
 			}
-			m := hmac.New(sha256.New, key[:])
-			m.Write([]byte(r.URL.Query().Get("nonce")))
-			fmt.Fprintf(w, `{"app":"Raw Photos","proof":%q}`, hex.EncodeToString(m.Sum(nil)))
+			fmt.Fprint(w, `{}`)
 		case r.URL.Path == "/api/list":
 			fmt.Fprint(w, `[{"id":"1","name":"1.dng","size":5},{"id":"2","name":"2.dng","size":5},{"id":"3","name":"3.dng","size":5}]`)
 		case raws.Add(1)%2 == 0:
@@ -43,10 +36,10 @@ func TestBackgroundGoesOnAfterPauses(t *testing.T) {
 		default:
 			fmt.Fprint(w, "12345")
 		}
-	}))
+	})
 	defer phone.Close()
 	var seen []string
-	c := &config{Phones: []linked{{Address: strings.TrimPrefix(phone.URL, "http://"), Token: "mine"}}, Background: true, base: t.TempDir()}
+	c := &config{Phones: []linked{{Address: strings.TrimPrefix(phone.URL, "http://"), Key: mine}}, Background: true, base: t.TempDir()}
 	s := &screen{cfg: c, show: func(v view) { seen = append(seen, v.Title) }, answers: make(chan string), changed: make(chan struct{}, 1),
 		scanned: strings.Join(neighbors(), " "), scannedAt: time.Now(), due: map[string]time.Time{}}
 	for i := 0; i < 50 && s.synced.IsZero(); i++ {
@@ -69,12 +62,12 @@ func TestConfirmsNewPhone(t *testing.T) {
 		t.Setenv(v, home)
 	}
 	base, own := t.TempDir(), t.TempDir()
-	c := &config{Phones: []linked{{Address: "192.168.1.20:8096", Token: "a", Name: "Lumia"}}, base: base}
-	c.remember(&phone{base: "http://192.168.1.30:8096", token: "b", name: "iPhone"})
+	c := &config{Phones: []linked{{Address: "192.168.1.20:8096", Key: "a", Name: "Lumia"}}, base: base}
+	c.remember(&phone{base: "http://192.168.1.30:8096", key: "b", name: "iPhone"})
 	views := make(chan view, 1)
 	s := &screen{cfg: c, show: func(v view) { views <- v }, answers: make(chan string), places: make(chan string, 1)}
 	done := make(chan bool)
-	go func() { s.confirm(who("b")); close(done) }()
+	go func() { s.confirm(linked{Key: "b"}.mark()); close(done) }()
 	if v := <-views; v.Answer != "iPhone" || v.Place != filepath.Join(base, "iPhone") || v.Button == "" {
 		t.Fatal(v)
 	}
@@ -103,21 +96,16 @@ func TestPhoneAsksForSync(t *testing.T) {
 		for _, v := range []string{"XDG_CONFIG_HOME", "AppData", "HOME"} {
 			t.Setenv(v, home)
 		}
-		key := sha256.Sum256([]byte("mine"))
 		var hellos, waits, lists atomic.Int32
-		phone := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		phone := newPhone(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
 			case "/api/hello":
 				if hellos.Add(1) < 3 {
 					panic(http.ErrAbortHandler)
 				}
-				m := hmac.New(sha256.New, key[:])
-				m.Write([]byte(r.URL.Query().Get("nonce")))
-				fmt.Fprintf(w, `{"app":"Raw Photos","proof":%q,"wait":true}`, hex.EncodeToString(m.Sum(nil)))
+				fmt.Fprint(w, `{"wait":true}`)
 			case "/api/wait":
-				if c, err := r.Cookie("raws"); err != nil || c.Value != "mine" {
-					w.WriteHeader(http.StatusUnauthorized)
-				} else if waits.Add(1) == 1 {
+				if waits.Add(1) == 1 {
 					w.WriteHeader(http.StatusNoContent)
 				} else {
 					fmt.Fprint(w, "sync")
@@ -128,8 +116,8 @@ func TestPhoneAsksForSync(t *testing.T) {
 			default:
 				fmt.Fprint(w, "12345")
 			}
-		}))
-		c := &config{Phones: []linked{{Address: strings.TrimPrefix(phone.URL, "http://"), Token: "mine", Waits: true}}, Background: background, base: t.TempDir()}
+		})
+		c := &config{Phones: []linked{{Address: strings.TrimPrefix(phone.URL, "http://"), Key: mine, Waits: true}}, Background: background, base: t.TempDir()}
 		s := &screen{cfg: c, show: func(view) {}, answers: make(chan string), changed: make(chan struct{}, 1), due: map[string]time.Time{}}
 		if _, pressed := s.wait(view{Title: "Up to date", Button: "Sync again"}, time.Minute); !pressed || s.caller == nil {
 			t.Fatal("the button on the phone did nothing")

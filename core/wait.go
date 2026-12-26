@@ -33,7 +33,7 @@ func (l linked) wait(ctx context.Context, called chan<- *phone) {
 	for ctx.Err() == nil {
 		began := time.Now()
 		ask, done := context.WithTimeout(ctx, knockEvery)
-		p, err := hello(ask, base, l.Token)
+		p, err := hello(ask, base, l.Key)
 		done()
 		if err == nil && p.known {
 			if !p.waits {

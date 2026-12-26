@@ -5,16 +5,11 @@ package main
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
 	"encoding/binary"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"net"
-	"net/http"
 	"slices"
 	"sync"
 	"time"
@@ -25,49 +20,27 @@ var (
 	errMany  = errors.New("there is more than one phone with Rawzy on this network")
 )
 
-// who is a short mark of a token's hash. Phones find the token by it, and it doesn't tell the token.
-func who(token string) string {
-	key := sha256.Sum256([]byte(token))
-	h := sha256.Sum256(key[:])
-	return hex.EncodeToString(h[:8])
-}
-
-// hello asks whether Rawzy answers at base and whether it is the linked phone. The token itself
-// isn't sent: the phone proves that it knows it, so another device at the old address learns nothing.
-func hello(ctx context.Context, base, token string) (*phone, error) {
-	n := make([]byte, 16)
-	if _, err := rand.Read(n); err != nil {
-		return nil, err
+// hello asks whether Rawzy answers at base and whether it is the linked phone. Only a phone that
+// knows the key can answer, and the key itself isn't sent.
+func hello(ctx context.Context, base, key string) (*phone, error) {
+	p := &phone{base: base, key: key}
+	a, err := p.do(ctx, "GET", "/api/hello", "")
+	if errors.Is(err, errPair) {
+		return &phone{base: base}, nil
 	}
-	nonce := hex.EncodeToString(n)
-	r, err := http.NewRequestWithContext(ctx, "GET", base+"/api/hello?who="+who(token)+"&nonce="+nonce, nil)
 	if err != nil {
 		return nil, err
-	}
-	a, err := client.Do(r)
-	if err != nil {
-		return nil, errUnreachable
 	}
 	defer a.Body.Close()
 	var answer struct {
-		App, Proof, Name string
-		Direct, Wait     bool
+		Name         string
+		Direct, Wait bool
 	}
-	if a.StatusCode == http.StatusUnauthorized {
-		return nil, errors.New("update Rawzy on the phone in Unesbrews")
-	}
-	// the phone app's first name stays its name here, for older versions of either side
-	if a.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(a.Body, 4096)).Decode(&answer) != nil || answer.App != "Raw Photos" {
+	if json.NewDecoder(io.LimitReader(a.Body, 4096)).Decode(&answer) != nil {
 		return nil, errOther
 	}
-	key := sha256.Sum256([]byte(token))
-	mac := hmac.New(sha256.New, key[:])
-	mac.Write([]byte(nonce))
-	proof, _ := hex.DecodeString(answer.Proof)
-	if token == "" || !hmac.Equal(proof, mac.Sum(nil)) {
-		return &phone{base: base}, nil
-	}
-	return &phone{base: base, token: token, name: answer.Name, known: true, direct: answer.Direct, waits: answer.Wait}, nil
+	p.name, p.known, p.direct, p.waits = answer.Name, true, answer.Direct, answer.Wait
+	return p, nil
 }
 
 // lastKnown asks all the phones at once at their last addresses. It returns those that answer, in
@@ -82,7 +55,7 @@ func lastKnown(phones []linked, wait time.Duration) (there []*phone, missing []l
 		go func() {
 			defer all.Done()
 			if base, err := baseURL(l.Address); err == nil {
-				if p, err := hello(ctx, base, l.Token); err == nil && p.known {
+				if p, err := hello(ctx, base, l.Key); err == nil && p.known {
 					found[i] = p
 				}
 			}
@@ -109,7 +82,7 @@ func find(typed string, phones []linked) (there []*phone, stranger *phone, err e
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		p, err := helloAny(ctx, base, tokens(phones))
+		p, err := helloAny(ctx, base, keys(phones))
 		if errors.Is(err, errOther) {
 			err = errors.New("no Rawzy at that address")
 		}
@@ -119,7 +92,7 @@ func find(typed string, phones []linked) (there []*phone, stranger *phone, err e
 		if !p.known {
 			return nil, p, nil
 		}
-		there, _ = lastKnown(slices.DeleteFunc(slices.Clone(phones), func(l linked) bool { return l.Token == p.token }), 5*time.Second)
+		there, _ = lastKnown(slices.DeleteFunc(slices.Clone(phones), func(l linked) bool { return l.Key == p.key }), 5*time.Second)
 		return append(there, p), nil, nil
 	}
 	there, missing := lastKnown(phones, 5*time.Second)
@@ -130,7 +103,7 @@ func find(typed string, phones []linked) (there []*phone, stranger *phone, err e
 	strangers := map[string]*phone{}
 	// a phone saving power can miss the first knock
 	for _, wait := range []time.Duration{time.Second, 2 * time.Second} {
-		for _, p := range scan(hosts, defaultPort, tokens(missing), wait) {
+		for _, p := range scan(hosts, defaultPort, keys(missing), wait) {
 			if p.known {
 				there = append(there, p)
 			} else {
@@ -150,16 +123,16 @@ func find(typed string, phones []linked) (there []*phone, stranger *phone, err e
 	return nil, nil, nil
 }
 
-func tokens(phones []linked) (l []string) {
+func keys(phones []linked) (l []string) {
 	for _, p := range phones {
-		l = append(l, p.Token)
+		l = append(l, p.Key)
 	}
 	return l
 }
 
-// helloAny is hello for whichever of the tokens the phone knows.
-func helloAny(ctx context.Context, base string, tokens []string) (p *phone, err error) {
-	for _, t := range tokens {
+// helloAny is hello for whichever of the keys the phone knows.
+func helloAny(ctx context.Context, base string, keys []string) (p *phone, err error) {
+	for _, t := range keys {
 		if p, err = hello(ctx, base, t); err != nil || p.known {
 			break
 		}
@@ -167,12 +140,12 @@ func helloAny(ctx context.Context, base string, tokens []string) (p *phone, err 
 	return p, err
 }
 
-// scan says hello to every host at once and stops early when a phone for each token answered.
-func scan(hosts []string, port string, tokens []string, wait time.Duration) (found []*phone) {
+// scan says hello to every host at once and stops early when a phone for each key answered.
+func scan(hosts []string, port string, keys []string, wait time.Duration) (found []*phone) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	next := make(chan string)
-	left := len(tokens)
+	left := len(keys)
 	var lock sync.Mutex
 	var all sync.WaitGroup
 	for i := 0; i < 512; i++ {
@@ -187,7 +160,7 @@ func scan(hosts []string, port string, tokens []string, wait time.Duration) (fou
 				}
 				c.Close()
 				ask, done := context.WithTimeout(ctx, 5*time.Second)
-				p, err := helloAny(ask, "http://"+at, tokens)
+				p, err := helloAny(ask, "http://"+at, keys)
 				done()
 				if err != nil {
 					continue

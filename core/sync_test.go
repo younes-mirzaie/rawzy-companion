@@ -5,7 +5,6 @@ package main
 
 import (
 	"context"
-	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -23,14 +22,14 @@ import (
 )
 
 func fakePhone(t *testing.T, short bool) *phone {
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	s := newPhone(func(w http.ResponseWriter, r *http.Request) {
 		if short {
 			w.Header().Set("Content-Length", "10")
 		}
 		fmt.Fprint(w, "12345")
-	}))
+	})
 	t.Cleanup(s.Close)
-	return &phone{base: s.URL}
+	return &phone{base: s.URL, key: mine}
 }
 
 func names(t *testing.T, dir string) (l []string) {
@@ -83,7 +82,7 @@ func TestGoesOnWhereItStopped(t *testing.T) {
 		dir := t.TempDir()
 		content, tag, cut := "0123456789", `"1"`, true
 		var asked []string
-		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s := newPhone(func(w http.ResponseWriter, r *http.Request) {
 			asked = append(asked, r.Header.Get("Range"))
 			w.Header().Set("ETag", tag)
 			if cut {
@@ -92,8 +91,8 @@ func TestGoesOnWhereItStopped(t *testing.T) {
 				return
 			}
 			http.ServeContent(w, r, "a.mov", time.Time{}, strings.NewReader(content))
-		}))
-		p, l := &phone{base: s.URL}, []photo{{ID: "1", Name: "a.mov", Size: 10}}
+		})
+		p, l := &phone{base: s.URL, key: mine}, []photo{{ID: "1", Name: "a.mov", Size: 10}}
 		if _, err := syncTo(dir, p, l, nil, func(progress) {}); !errors.Is(err, errStopped) {
 			t.Fatal(err)
 		}
@@ -119,12 +118,9 @@ func TestDirectLink(t *testing.T) {
 	broken := false
 	serve := func(direct bool) (*httptest.Server, *int) {
 		n := new(int)
-		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s := newPhone(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/api/hello" {
-				key := sha256.Sum256([]byte("mine"))
-				mac := hmac.New(sha256.New, key[:])
-				mac.Write([]byte(r.URL.Query().Get("nonce")))
-				fmt.Fprintf(w, `{"app":"Raw Photos","direct":true,"proof":"%x"}`, mac.Sum(nil))
+				fmt.Fprint(w, `{"direct":true}`)
 				return
 			}
 			*n++
@@ -135,7 +131,7 @@ func TestDirectLink(t *testing.T) {
 				return
 			}
 			http.ServeContent(w, r, "a.mov", time.Time{}, strings.NewReader(content))
-		}))
+		})
 		t.Cleanup(s.Close)
 		return s, n
 	}
@@ -144,7 +140,7 @@ func TestDirectLink(t *testing.T) {
 	for _, broken = range []bool{false, true} {
 		*onWifi, *onLink = 0, 0
 		d := &directLinks{came: make(chan struct{}, 1)}
-		p := &phone{base: wifi.URL, token: "mine"}
+		p := &phone{base: wifi.URL, key: mine}
 		time.AfterFunc(50*time.Millisecond, func() { d.add(strings.TrimPrefix(link.URL, "http://")) })
 		dir, done := t.TempDir(), int64(0)
 		n, err := syncTo(dir, p, []photo{{ID: "1", Name: "a.mov", Size: int64(len(content))}},
@@ -161,7 +157,7 @@ func TestDirectLink(t *testing.T) {
 	}
 	d := &directLinks{came: make(chan struct{}, 1)}
 	d.add(strings.TrimPrefix(link.URL, "http://"))
-	if p := (&phone{base: wifi.URL, token: "another"}); p.goDirect(d, 50*time.Millisecond) || p.base != wifi.URL {
+	if p := (&phone{base: wifi.URL, key: theirs}); p.goDirect(d, 50*time.Millisecond) || p.base != wifi.URL {
 		t.Fatal("went to a phone that isn't linked")
 	}
 }
@@ -170,50 +166,37 @@ func TestSilentPhone(t *testing.T) {
 	defer func(d time.Duration) { stall = d }(stall)
 	stall = 100 * time.Millisecond
 	quit := make(chan bool)
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	s := newPhone(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Length", "10")
 		fmt.Fprint(w, "123")
 		w.(http.Flusher).Flush()
 		<-quit
-	}))
+	})
 	defer s.Close()
 	defer close(quit)
-	if _, err := syncTo(t.TempDir(), &phone{base: s.URL}, []photo{{ID: "1", Name: "a.dng", Size: 10}}, nil, func(progress) {}); !errors.Is(err, errStopped) {
+	if _, err := syncTo(t.TempDir(), &phone{base: s.URL, key: mine}, []photo{{ID: "1", Name: "a.dng", Size: 10}}, nil, func(progress) {}); !errors.Is(err, errStopped) {
 		t.Fatal(err)
 	}
 }
 
-// helloPhone answers like the phone does for one paired token.
-func helloPhone(t *testing.T, address, token string) (sawToken *bool) {
+// helloPhone answers like a phone that is linked with this key.
+func helloPhone(t *testing.T, address, key string) {
 	l, err := net.Listen("tcp", address)
 	if err != nil {
 		t.Skip("this system has no ", address)
 	}
-	sawToken = new(bool)
-	s := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		*sawToken = *sawToken || r.Header.Get("Cookie") != ""
-		key := sha256.Sum256([]byte(token))
-		who := sha256.Sum256(key[:])
-		proof := ""
-		if r.URL.Query().Get("who") == hex.EncodeToString(who[:8]) {
-			m := hmac.New(sha256.New, key[:])
-			m.Write([]byte(r.URL.Query().Get("nonce")))
-			proof = hex.EncodeToString(m.Sum(nil))
-		}
-		fmt.Fprintf(w, `{"app":"Raw Photos","proof":%q}`, proof)
-	})}
-	go s.Serve(l)
+	s := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, `{}`) })}
+	go s.Serve(newDoor(l, key))
 	t.Cleanup(func() { s.Close() })
-	return
 }
 
 func TestScanFindsThePairedPhone(t *testing.T) {
 	_, port, _ := net.SplitHostPort(freeAddress(t))
-	other := helloPhone(t, "127.0.0.21:"+port, "someone else's")
-	helloPhone(t, "127.0.0.22:"+port, "mine")
+	helloPhone(t, "127.0.0.21:"+port, theirs)
+	helloPhone(t, "127.0.0.22:"+port, mine)
 	hosts := []string{"127.0.0.20", "127.0.0.21", "127.0.0.22"}
 	var known []string
-	for _, p := range scan(hosts, port, []string{"mine"}, time.Second) {
+	for _, p := range scan(hosts, port, []string{mine}, time.Second) {
 		if p.known {
 			known = append(known, p.base)
 		}
@@ -223,23 +206,20 @@ func TestScanFindsThePairedPhone(t *testing.T) {
 	}
 	for _, p := range scan(hosts, port, []string{""}, time.Second) {
 		if p.known {
-			t.Fatal("known without a token")
+			t.Fatal("known without a key")
 		}
 	}
-	if there, missing := lastKnown([]linked{{Address: "127.0.0.21:" + port, Token: "mine"}, {Address: "127.0.0.22:" + port, Token: "mine"}}, time.Second); len(there) != 1 || len(missing) != 1 {
+	if there, missing := lastKnown([]linked{{Address: "127.0.0.21:" + port, Key: mine}, {Address: "127.0.0.22:" + port, Key: mine}}, time.Second); len(there) != 1 || len(missing) != 1 {
 		t.Fatal(there, missing)
 	}
 	both := 0
-	for _, p := range scan(hosts, port, []string{"mine", "someone else's"}, time.Second) {
+	for _, p := range scan(hosts, port, []string{mine, theirs}, time.Second) {
 		if p.known {
 			both++
 		}
 	}
 	if both != 2 {
 		t.Fatal("found", both, "of two linked phones")
-	}
-	if *other {
-		t.Fatal("sent the token to another phone")
 	}
 }
 
@@ -275,14 +255,14 @@ func TestAddresses(t *testing.T) {
 
 func TestClosingMidCopy(t *testing.T) {
 	defer func() { closing, stopCopying = context.WithCancel(context.Background()) }()
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	s := newPhone(func(w http.ResponseWriter, r *http.Request) {
 		w.Write(make([]byte, 1000))
 		w.(http.Flusher).Flush()
 		<-r.Context().Done()
-	}))
+	})
 	defer s.Close()
 	dir := t.TempDir()
-	_, err := syncTo(dir, &phone{base: s.URL}, []photo{{ID: "1", Name: "a.dng", Size: 2000}}, nil, func(progress) { stopCopying() })
+	_, err := syncTo(dir, &phone{base: s.URL, key: mine}, []photo{{ID: "1", Name: "a.dng", Size: 2000}}, nil, func(progress) { stopCopying() })
 	if err == nil || len(names(t, dir)) != 0 {
 		t.Fatal(err, names(t, dir))
 	}
@@ -316,7 +296,7 @@ func TestPhotoFolder(t *testing.T) {
 func TestProvesExactCopies(t *testing.T) {
 	sum := sha256.Sum256([]byte("12345"))
 	var proven, wrong []string
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	s := newPhone(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" {
 			fmt.Fprint(w, "12345")
 			return
@@ -328,7 +308,7 @@ func TestProvesExactCopies(t *testing.T) {
 			return
 		}
 		proven = append(proven, id)
-	}))
+	})
 	defer s.Close()
 	dir := t.TempDir()
 	for name, text := range map[string]string{"same.dng": "12345", "edited.dng": "1234x", "longer.dng": "123456", "done.dng": "12345", "off.dng": "12345"} {
@@ -338,7 +318,7 @@ func TestProvesExactCopies(t *testing.T) {
 	l := []photo{{ID: "same", Name: "same.dng", Size: 5, Copied: &no}, {ID: "edited", Name: "edited.dng", Size: 5, Copied: &no}, {ID: "longer", Name: "longer.dng", Size: 5, Copied: &no},
 		{ID: "done", Name: "done.dng", Size: 5, Copied: &yes}, {ID: "off", Name: "off.dng", Size: 5}, {ID: "new", Name: "new.dng", Size: 5, Copied: &no}}
 	for range 2 {
-		if _, err := syncTo(dir, &phone{base: s.URL}, l, nil, func(progress) {}); err != nil {
+		if _, err := syncTo(dir, &phone{base: s.URL, key: mine}, l, nil, func(progress) {}); err != nil {
 			t.Fatal(err)
 		}
 		l[0].Copied, l[5].Copied = &yes, &yes
@@ -346,7 +326,7 @@ func TestProvesExactCopies(t *testing.T) {
 	if fmt.Sprint(proven, wrong) != "[new same] [edited]" {
 		t.Fatal(proven, wrong)
 	}
-	if n, err := syncTo(dir, &phone{base: s.URL}, []photo{{ID: "damaged", Name: "damaged.dng", Size: 5, Copied: &no}}, nil, func(progress) {}); n != 0 || !errors.Is(err, errDiffers) {
+	if n, err := syncTo(dir, &phone{base: s.URL, key: mine}, []photo{{ID: "damaged", Name: "damaged.dng", Size: 5, Copied: &no}}, nil, func(progress) {}); n != 0 || !errors.Is(err, errDiffers) {
 		t.Fatal(n, err)
 	}
 	if n := names(t, dir); len(n) != 6 {
