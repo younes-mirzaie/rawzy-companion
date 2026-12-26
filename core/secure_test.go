@@ -164,7 +164,8 @@ func TestEncrypted(t *testing.T) {
 		t.Fatal(len(b), err)
 	}
 	lock.Lock()
-	for _, word := range []string{"secret", "HTTP", "raw", "hello", "X-Device", mine} {
+	// long enough not to turn up by chance in what is encrypted
+	for _, word := range []string{"secret photo", "HTTP/1.1", "/raw/1", "hello there", "X-Device", mine} {
 		if bytes.Contains(seen.Bytes(), []byte(word)) {
 			t.Error("readable on the network:", word)
 		}

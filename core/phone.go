@@ -30,6 +30,7 @@ var (
 	errPausing     = errors.New("phone is busy")
 	errDiffers     = errors.New("a copy didn't match the original")
 	errStopped     = errors.New("copy interrupted. Keep Rawzy open on the phone")
+	errGone        = errors.New("no longer on the phone")
 )
 
 // phoneLeft is whether err only means that the phone went away, not that something is wrong here.
@@ -132,17 +133,24 @@ func (p *phone) do(ctx context.Context, method, path, body string, headers ...st
 	if a.StatusCode == http.StatusConflict {
 		return nil, errDiffers
 	}
-	msg, _ := io.ReadAll(io.LimitReader(a.Body, 300))
-	if len(msg) == 0 {
-		return nil, errors.New("the phone couldn't answer")
+	if a.StatusCode == http.StatusNotFound {
+		return nil, errGone
 	}
-	return nil, errors.New(strings.TrimSuffix(string(msg), "."))
+	b, _ := io.ReadAll(io.LimitReader(a.Body, 300))
+	msg := strings.TrimRight(strings.TrimSpace(string(b)), ".")
+	if msg == "" {
+		msg = "the phone couldn't answer"
+	}
+	return nil, errors.New(msg)
 }
 
 func (p *phone) list() ([]photo, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	a, err := p.do(ctx, "GET", "/api/list", "")
+	if errors.Is(err, errGone) {
+		return nil, errors.New("the phone couldn't answer")
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -210,6 +218,11 @@ func (p *phone) copyTo(f *os.File, ph photo, tag string, step func(int)) (string
 		}
 	}
 	tag = a.Header.Get("ETag")
+	// the phone may have been wrong about the size in its list; what it says now counts
+	size := ph.Size
+	if a.ContentLength >= 0 {
+		size = got + a.ContentLength
+	}
 	quiet.Reset(stall)
 	buf := make([]byte, 256<<10)
 	for {
@@ -226,10 +239,7 @@ func (p *phone) copyTo(f *os.File, ph photo, tag string, step func(int)) (string
 			break
 		}
 	}
-	if got > ph.Size {
-		return "", errStopped // it is another file by now
-	}
-	if got < ph.Size {
+	if got != size {
 		return tag, errStopped
 	}
 	return tag, nil

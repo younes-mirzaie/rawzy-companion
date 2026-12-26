@@ -162,8 +162,15 @@ final class Core: ObservableObject {
         let how = NSWorkspace.OpenConfiguration()
         how.createsNewApplicationInstance = true
         how.arguments = ["--updated"] + (Delegate.hasWindow ? [] : ["--background"])
-        NSWorkspace.shared.openApplication(at: app, configuration: how) { _, _ in
-            DispatchQueue.main.async { NSApp.terminate(nil) }
+        NSWorkspace.shared.openApplication(at: app, configuration: how) { [weak self] _, error in
+            let failed = error != nil
+            DispatchQueue.main.async { [weak self] in
+                guard failed else { return NSApp.terminate(nil) }
+                self?.page.title = "Updated"
+                self?.page.detail = "Quit and reopen it."
+                self?.page.state = "done"
+                self?.page.busy = false
+            }
         }
     }
 

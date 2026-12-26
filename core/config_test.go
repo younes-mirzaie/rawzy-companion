@@ -6,6 +6,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -79,7 +80,7 @@ func TestSeveralPhones(t *testing.T) {
 		t.Fatal("names", p)
 	}
 	c.remember(&phone{base: "http://192.168.1.31:8096", key: "c3", name: "renamed 13"})
-	if p := c.phones(); len(p) != 3 || p[1].Key != "c3" || p[1].name() != "Work" || p[1].New {
+	if p := c.phones(); len(p) != 3 || p[1].Key != "c3" || p[1].name() != "Work" || !p[1].New {
 		t.Fatal("linked again after an update", p)
 	}
 	if folderName("../x") != "x" || folderName(" . ") != "Phone" {
@@ -113,5 +114,30 @@ func TestLinkedBeforeEncryption(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(path); strings.Contains(string(b), "token") {
 		t.Fatal("kept an old key")
+	}
+}
+
+// A crash while the settings are written leaves the ones before, and nothing else.
+func TestSettingsInOneStep(t *testing.T) {
+	home := t.TempDir()
+	for _, v := range []string{"XDG_CONFIG_HOME", "AppData", "HOME"} {
+		t.Setenv(v, home)
+	}
+	c := &config{Phones: []linked{{Address: "192.168.1.20:8096", Key: mine, Name: "Lumia"}}}
+	for range 2 { // the second replaces the first
+		if err := c.save(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path, _ := configPath()
+	if n := names(t, filepath.Dir(path)); len(n) != 1 {
+		t.Fatal(n)
+	}
+	b, _ := os.ReadFile(path)
+	if open := strings.Contains(string(b), mine); open != (runtime.GOOS != "windows") {
+		t.Fatal("the key in the file is readable:", open)
+	}
+	if p := loadConfig().phones(); len(p) != 1 || p[0].Key != mine {
+		t.Fatal(p)
 	}
 }

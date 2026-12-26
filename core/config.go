@@ -102,7 +102,8 @@ func sameFolder(a, b string) bool {
 }
 
 // known finds a phone among those that are kept. Linked once more, the same phone has a new key, and
-// since an update it may say its whole name, like iPhone 13 instead of iPhone or nothing.
+// since an update it may say its whole name, like iPhone 13 instead of iPhone or nothing. Another phone
+// can look the same, when it has the address now that this one had.
 func (c *config) known(p *phone, address string) *linked {
 	for _, same := range []func(l linked) bool{
 		func(l linked) bool { return l.Key == p.key },
@@ -124,6 +125,9 @@ func (c *config) remember(p *phone) {
 	address := strings.TrimPrefix(p.base, "http://")
 	if l := c.known(p, address); l != nil {
 		if l.Key != p.key || l.Address != address || p.name != "" && l.Name != p.name || l.Waits != p.waits {
+			if l.Key != "" && l.Key != p.key {
+				l.New = true // the person confirms that this name and folder are for this phone
+			}
 			l.Address, l.Key, l.Waits = address, p.key, p.waits
 			if p.name != "" {
 				l.Name = p.name
@@ -242,6 +246,23 @@ func loadConfig() *config {
 	return c
 }
 
+// MarshalJSON and UnmarshalJSON keep the key the way this system protects it best (key_windows.go).
+func (l linked) MarshalJSON() ([]byte, error) {
+	type plain linked
+	l.Key = seal(l.Key)
+	return json.Marshal(plain(l))
+}
+
+func (l *linked) UnmarshalJSON(b []byte) error {
+	type plain linked
+	if err := json.Unmarshal(b, (*plain)(l)); err != nil {
+		return err
+	}
+	l.Key = unseal(l.Key) // empty when it can't be opened: then the phone has to be linked again
+	return nil
+}
+
+// save replaces the file in one step, so that a crash in the middle leaves the one before.
 func (c *config) save() error {
 	path, err := configPath()
 	if err != nil {
@@ -254,5 +275,20 @@ func (c *config) save() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, b, 0o600)
+	f, err := os.CreateTemp(filepath.Dir(path), "settings-*.new") // only this user can read it
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name()) // there only if something went wrong
+	_, err = f.Write(b)
+	if err == nil {
+		err = f.Sync()
+	}
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
 }

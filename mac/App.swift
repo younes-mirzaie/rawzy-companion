@@ -36,7 +36,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
     }
 
-    static var hasWindow: Bool {
+    @MainActor static var hasWindow: Bool {
         NSApp.windows.contains { ($0.isVisible || $0.isMiniaturized) && $0.styleMask.contains(.titled) }
     }
 
@@ -122,10 +122,13 @@ struct Content: View {
             }
         }
         .toolbar { SettingsButton() }
-        .onChange(of: page.ask) { _ in
-            answer = core.page.answer
-            typing = !core.page.place.isEmpty
-        }
+        .onAppear(perform: suggest)  // the question can be older than the window
+        .onChange(of: page.ask) { _ in suggest() }
+    }
+
+    private func suggest() {
+        answer = core.page.answer
+        typing = !core.page.place.isEmpty
     }
 
     private func symbol(_ page: Page) -> String {

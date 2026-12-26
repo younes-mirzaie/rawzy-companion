@@ -40,19 +40,20 @@ final class Direct {
             // without naming the interface, macOS picks the normal Wi-Fi
             guard let direct = result.interfaces.first(where: { $0.name.hasPrefix("awdl") }) else { continue }
             doors[result.endpoint] = Door(to: result.endpoint, over: direct) { [weak self] port in
-                DispatchQueue.main.async { self?.found("127.0.0.1:\(port)") }
+                DispatchQueue.main.async { [weak self] in self?.found("127.0.0.1:\(port)") }
             }
         }
     }
 }
 
 /// A port on this Mac, for this Mac only, that passes connections on to a phone.
-private final class Door {
+/// It can be shared between threads because its relays are only used on its queue.
+private final class Door: @unchecked Sendable {
     private let listener: NWListener
     private let queue = DispatchQueue(label: "direct")
     private var relays: [ObjectIdentifier: Relay] = [:]  // only on the queue
 
-    init?(to phone: NWEndpoint, over interface: NWInterface, ready: @escaping (UInt16) -> Void) {
+    init?(to phone: NWEndpoint, over interface: NWInterface, ready: @escaping @Sendable (UInt16) -> Void) {
         let here = NWParameters.tcp
         here.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         guard let listener = try? NWListener(using: here) else { return nil }
@@ -79,17 +80,18 @@ private final class Door {
     }
 }
 
-/// Two connections joined to one. When either ends, so does the other.
-private final class Relay {
+/// Two connections joined to one. When either ends, so does the other. Everything in it runs on the
+/// queue of its door.
+private final class Relay: @unchecked Sendable {
     private let core, phone: NWConnection
-    private var ended: ((Relay) -> Void)?
+    private var ended: (@Sendable (Relay) -> Void)?
 
     init(_ core: NWConnection, _ phone: NWConnection) {
         self.core = core
         self.phone = phone
     }
 
-    func start(on queue: DispatchQueue, ended: @escaping (Relay) -> Void) {
+    func start(on queue: DispatchQueue, ended: @escaping @Sendable (Relay) -> Void) {
         self.ended = ended
         for connection in [core, phone] {
             connection.stateUpdateHandler = { [weak self] in
