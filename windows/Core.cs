@@ -4,6 +4,7 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace RawPhotosSync;
 
@@ -14,10 +15,18 @@ public sealed record View(string Title, string Detail = "", bool Busy = false, d
 /// <summary>A phone in the settings.</summary>
 public sealed record LinkedPhone(string Id, string Name, string Folder, string Error);
 
+/// <summary>What the core is told: one of these at a time.</summary>
+sealed record Message(string? Text = null, string? Place = null, bool? Updates = null, bool? Background = null, bool? Startup = null,
+    bool? Notify = null, string? Bell = null, string? Says = null);
+
+/// <summary>Reads and writes them without looking at the types while it runs, because the build leaves out what isn't used.</summary>
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(View)), JsonSerializable(typeof(Message))]
+sealed partial class Lines : JsonSerializerContext;
+
 /// <summary>Runs the core and passes views and answers between it and the window.</summary>
 sealed class Core
 {
-    static readonly JsonSerializerOptions Names = new(JsonSerializerDefaults.Web);
     readonly Process _process;
 
     /// <param name="change">A setting to change first: -folder and the folder, with -phone and its id when it is for one phone, -unlink and a phone's id, or -link.</param>
@@ -43,32 +52,32 @@ sealed class Core
         _process = Process.Start(start)!;
         new Thread(() =>
         {
-            while (_process.StandardOutput.ReadLine() is { } line) show(JsonSerializer.Deserialize<View>(line, Names));
+            while (_process.StandardOutput.ReadLine() is { } line) show(JsonSerializer.Deserialize(line, Lines.Default.View));
             show(null);
         }) { IsBackground = true }.Start();
     }
 
-    public void Answer(string text) => Send(new { text });
+    public void Answer(string text) => Send(new(Text: text));
 
     /// <summary>The folder for the phone that was just linked, which it is still asking about.</summary>
-    public void SetPlace(string place) => Send(new { place });
+    public void SetPlace(string place) => Send(new(Place: place));
 
-    public void SetUpdates(bool updates) => Send(new { updates });
+    public void SetUpdates(bool updates) => Send(new(Updates: updates));
 
-    public void SetBackground(bool background) => Send(new { background });
+    public void SetBackground(bool background) => Send(new(Background: background));
 
-    public void SetStartup(bool startup) => Send(new { startup });
+    public void SetStartup(bool startup) => Send(new(Startup: startup));
 
-    public void SetNotify(bool notify) => Send(new { notify });
+    public void SetNotify(bool notify) => Send(new(Notify: notify));
 
     /// <summary>What a phone does with its bell (Bell.cs).</summary>
-    public void Hear(string bell, string says) => Send(new { bell, says });
+    public void Hear(string bell, string says) => Send(new(Bell: bell, Says: says));
 
-    void Send(object message)
+    void Send(Message message)
     {
         try
         {
-            _process.StandardInput.WriteLine(JsonSerializer.Serialize(message));
+            _process.StandardInput.WriteLine(JsonSerializer.Serialize(message, Lines.Default.Message));
             _process.StandardInput.Flush();
         }
         catch (IOException) { }   // it ended; the reader says so
