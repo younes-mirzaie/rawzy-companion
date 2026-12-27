@@ -127,7 +127,7 @@ func scan(hosts []string, port string, keys []string, wait time.Duration) (found
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	next := make(chan string)
-	left := len(keys)
+	known := map[string]bool{} // a phone can answer at two addresses
 	var lock sync.Mutex
 	var all sync.WaitGroup
 	for i := 0; i < 512; i++ {
@@ -148,9 +148,11 @@ func scan(hosts []string, port string, keys []string, wait time.Duration) (found
 					continue
 				}
 				lock.Lock()
-				found = append(found, p)
+				if !p.known || !known[p.key] {
+					found = append(found, p)
+				}
 				if p.known {
-					if left--; left == 0 {
+					if known[p.key] = true; len(known) == len(keys) {
 						cancel()
 					}
 				}
