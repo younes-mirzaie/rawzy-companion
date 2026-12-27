@@ -6,6 +6,7 @@ package main
 import (
 	"net"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
@@ -18,14 +19,20 @@ import (
 func init() { announceWait = 5 * time.Millisecond }
 
 func TestAddressesInAnAnswer(t *testing.T) {
-	answer := func(service string, ips ...[4]byte) []byte {
+	mine := []net.Addr{&net.IPNet{IP: net.ParseIP("2001:db8:1:2::5"), Mask: net.CIDRMask(64, 128)}, &net.IPNet{IP: net.IPv6loopback, Mask: net.CIDRMask(128, 128)}}
+	answer := func(service string, ips ...string) []byte {
 		m := dnsmessage.Message{Header: dnsmessage.Header{Response: true}, Answers: []dnsmessage.Resource{{
 			Header: dnsmessage.ResourceHeader{Name: dnsmessage.MustNewName(service), Class: dnsmessage.ClassINET},
 			Body:   &dnsmessage.PTRResource{PTR: dnsmessage.MustNewName("iPhone." + service)}}}}
 		for _, ip := range ips {
+			a := netip.MustParseAddr(ip)
+			var body dnsmessage.ResourceBody = &dnsmessage.AAAAResource{AAAA: a.As16()}
+			if a.Is4() {
+				body = &dnsmessage.AResource{A: a.As4()}
+			}
 			m.Additionals = append(m.Additionals, dnsmessage.Resource{
 				Header: dnsmessage.ResourceHeader{Name: dnsmessage.MustNewName("iPhone.local."), Class: dnsmessage.ClassINET},
-				Body:   &dnsmessage.AResource{A: ip}})
+				Body:   body})
 		}
 		b, err := m.Pack()
 		if err != nil {
@@ -33,13 +40,17 @@ func TestAddressesInAnAnswer(t *testing.T) {
 		}
 		return b
 	}
-	if l := addressesIn(answer(rawzyService, [4]byte{10, 1, 2, 3}, [4]byte{8, 8, 8, 8})); !slices.Equal(l, []string{"10.1.2.3"}) {
+	if l := addressesIn(answer(rawzyService, "10.1.2.3", "8.8.8.8", "2001:db8:1:2::9"), mine); !slices.Equal(l, []string{"10.1.2.3"}) {
 		t.Error(l)
 	}
-	if l := addressesIn(answer("_ipp._tcp.local.", [4]byte{10, 1, 2, 3})); l != nil {
+	// a network with only IPv6, where a phone may also have an IPv4 address of its own making
+	if l := addressesIn(answer(rawzyService, "169.254.1.2", "192.0.0.2", "fe80::9", "2001:db8:1:3::9", "::ffff:8.8.8.8", "::1", "2001:db8:1:2::9"), mine); !slices.Equal(l, []string{"2001:db8:1:2::9"}) {
+		t.Error(l)
+	}
+	if l := addressesIn(answer("_ipp._tcp.local.", "10.1.2.3"), mine); l != nil {
 		t.Error("another service", l)
 	}
-	if l := addressesIn([]byte("no answer")); l != nil {
+	if l := addressesIn([]byte("no answer"), mine); l != nil {
 		t.Error(l)
 	}
 }

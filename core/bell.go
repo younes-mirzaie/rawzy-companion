@@ -81,7 +81,8 @@ func (s *screen) hear(what, bell string) {
 	}
 	b, key := &s.bells, phones[i].Key
 	if at, ok := strings.CutPrefix(what, "at "); ok {
-		if ip, err := netip.ParseAddr(at); err == nil && local(ip) {
+		mine, _ := net.InterfaceAddrs()
+		if ip, err := netip.ParseAddr(at); err == nil && local(ip, mine) {
 			s.cfg.moved(key, net.JoinHostPort(at, defaultPort))
 		}
 		return

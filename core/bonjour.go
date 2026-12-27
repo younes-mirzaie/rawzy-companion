@@ -31,63 +31,101 @@ func announced() (hosts []string) {
 		return nil
 	}
 	faces, _ := net.Interfaces()
+	near, _ := net.InterfaceAddrs()
 	var lock sync.Mutex
 	var all sync.WaitGroup
 	for _, f := range faces {
 		if f.Flags&net.FlagUp == 0 || f.Flags&net.FlagMulticast == 0 || f.Flags&net.FlagLoopback != 0 {
 			continue
 		}
-		all.Add(1)
-		go func() {
-			defer all.Done()
-			c, err := net.ListenPacket("udp4", ":0") // from this port, the answers come straight back
-			if err != nil {
-				return
-			}
-			defer c.Close()
-			if ipv4.NewPacketConn(c).SetMulticastInterface(&f) != nil {
-				return
-			}
-			c.SetDeadline(time.Now().Add(announceWait))
-			if _, err := c.WriteTo(ask, &net.UDPAddr{IP: net.IPv4(224, 0, 0, 251), Port: 5353}); err != nil {
-				return
-			}
-			buf := make([]byte, 9000)
-			for {
-				n, _, err := c.ReadFrom(buf)
+		for _, network := range []string{"udp4", "udp6"} { // some networks have only one of them
+			all.Add(1)
+			go func() {
+				defer all.Done()
+				c, err := net.ListenPacket(network, ":0") // from this port, the answers come straight back
 				if err != nil {
 					return
 				}
-				lock.Lock()
-				for _, h := range addressesIn(buf[:n]) {
-					if len(hosts) < 64 && !slices.Contains(hosts, h) {
-						hosts = append(hosts, h)
-					}
+				defer c.Close()
+				c.SetDeadline(time.Now().Add(announceWait))
+				if !askAll(c, network, &f, ask) {
+					return
 				}
-				lock.Unlock()
-			}
-		}()
+				buf := make([]byte, 9000)
+				for {
+					n, _, err := c.ReadFrom(buf)
+					if err != nil {
+						return
+					}
+					lock.Lock()
+					for _, h := range addressesIn(buf[:n], near) {
+						if len(hosts) < 64 && !slices.Contains(hosts, h) {
+							hosts = append(hosts, h)
+						}
+					}
+					lock.Unlock()
+				}
+			}()
+		}
 	}
 	all.Wait()
 	return hosts
 }
 
-// addressesIn takes the addresses out of an answer about Rawzy.
-func addressesIn(answer []byte) (hosts []string) {
+// askAll sends a question to everything that knows Bonjour on one network.
+func askAll(c net.PacketConn, network string, f *net.Interface, ask []byte) bool {
+	to := &net.UDPAddr{IP: net.ParseIP("ff02::fb"), Port: 5353, Zone: f.Name}
+	if network == "udp4" {
+		to = &net.UDPAddr{IP: net.IPv4(224, 0, 0, 251), Port: 5353}
+		if ipv4.NewPacketConn(c).SetMulticastInterface(f) != nil {
+			return false
+		}
+	}
+	_, err := c.WriteTo(ask, to)
+	return err == nil
+}
+
+// addressesIn takes the addresses out of an answer about Rawzy, for a computer that has the addresses
+// mine. The IPv6 ones only count without an IPv4 one, because a phone changes them often.
+func addressesIn(answer []byte, mine []net.Addr) (hosts []string) {
 	var m dnsmessage.Message
 	if m.Unpack(answer) != nil || !slices.ContainsFunc(m.Answers, func(r dnsmessage.Resource) bool {
 		return r.Header.Name.String() == rawzyService
 	}) {
 		return nil
 	}
+	var six []string
 	for _, r := range append(m.Answers, m.Additionals...) {
-		if a, ok := r.Body.(*dnsmessage.AResource); ok && local(netip.AddrFrom4(a.A)) {
-			hosts = append(hosts, netip.AddrFrom4(a.A).String())
+		switch b := r.Body.(type) {
+		case *dnsmessage.AResource:
+			if a := netip.AddrFrom4(b.A); local(a, mine) {
+				hosts = append(hosts, a.String())
+			}
+		case *dnsmessage.AAAAResource:
+			if a := netip.AddrFrom16(b.AAAA); local(a, mine) {
+				six = append(six, a.String())
+			}
 		}
+	}
+	if len(hosts) == 0 {
+		return six
 	}
 	return hosts
 }
 
-// local is whether an address that some device gave can be one of a phone on the same network. No
-// device gets this computer to knock anywhere else.
-func local(a netip.Addr) bool { return a.Is4() && a.IsPrivate() }
+// local is whether an address that some device gave can be one of a phone on the same network as this
+// computer, which has the addresses mine. No device gets this computer to knock anywhere else. IPv6 has
+// no private addresses to go by in every network, but there the first half is the network.
+func local(a netip.Addr, mine []net.Addr) bool {
+	if a.Is4() {
+		return a.IsPrivate()
+	}
+	return a.Is6() && !a.Is4In6() && slices.ContainsFunc(mine, func(m net.Addr) bool {
+		n, ok := m.(*net.IPNet)
+		if !ok || n.IP.To4() != nil || !n.IP.IsGlobalUnicast() {
+			return false
+		}
+		ip, _ := netip.AddrFromSlice(n.IP)
+		return netip.PrefixFrom(ip, 64).Contains(a)
+	})
+}

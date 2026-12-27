@@ -257,6 +257,29 @@ func TestScanFindsThePairedPhone(t *testing.T) {
 	}
 }
 
+func TestScanOverIPv6(t *testing.T) {
+	l, err := net.Listen("tcp", "[::1]:0")
+	if err != nil {
+		t.Skip("no IPv6 here")
+	}
+	address := l.Addr().String()
+	l.Close()
+	_, port, _ := net.SplitHostPort(address)
+	helloPhone(t, address, mine)
+	helloPhone(t, "127.0.0.1:"+port, mine)
+	found := scan([]string{"::1"}, port, []string{mine}, time.Second)
+	if len(found) != 1 || !found[0].known || found[0].base != "http://"+address {
+		t.Fatal(found)
+	}
+	// at the address that is kept from then on, and once although it answers at two
+	if there, _ := lastKnown([]linked{{Address: address, Key: mine}}, time.Second); len(there) != 1 {
+		t.Fatal("not at its last address")
+	}
+	if found = scan([]string{"::1", "127.0.0.1"}, port, []string{mine, theirs}, time.Second); len(found) != 1 {
+		t.Fatal("found the same phone", len(found), "times")
+	}
+}
+
 func freeAddress(t *testing.T) string {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

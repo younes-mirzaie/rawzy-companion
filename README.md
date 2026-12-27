@@ -16,6 +16,10 @@ to a folder on your computer over local network, encrypted.
 
 Run `windows/build.ps1` (.NET 10 SDK and Go) or `mac/build.sh` (Xcode and Go). `mac/dmg.sh` makes the Mac disk image (Python 3.11).
 
+## Privacy
+
+Nothing goes to us. See the [privacy policy](PRIVACY.md).
+
 ## License
 
 [MPL-2.0](LICENSE). Other people's work: [THIRD-PARTY.md](THIRD-PARTY.md).

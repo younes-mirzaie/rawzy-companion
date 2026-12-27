@@ -78,7 +78,7 @@ var deviceName = sync.OnceValue(func() string {
 	return strings.TrimSuffix(name, ".local")
 })
 
-// platform tells the phone which logo to show beside that name.
+// platform tells the phone which symbol to show beside that name.
 func platform() string {
 	if runtime.GOOS == "darwin" {
 		return "mac"
