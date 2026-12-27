@@ -35,13 +35,13 @@ func zipOf(t *testing.T, files ...string) []byte {
 func serveRelease(t *testing.T, tag string, zipped []byte, digest string) {
 	mux := http.NewServeMux()
 	s := httptest.NewServer(mux)
-	mux.HandleFunc("/releases", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprintf(w, `[{"tag_name":"another-app-v9.0"},{"tag_name":%q,"assets":[{"name":%q,"browser_download_url":%q,"digest":"sha256:%s"}]}]`,
+	mux.HandleFunc("/latest", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"tag_name":%q,"assets":[{"name":%q,"browser_download_url":%q,"digest":"sha256:%s"}]}`,
 			tag, assetName(), s.URL+"/zip", digest)
 	})
 	mux.HandleFunc("/zip", func(w http.ResponseWriter, r *http.Request) { w.Write(zipped) })
 	was := releasesURL
-	releasesURL = s.URL + "/releases"
+	releasesURL = s.URL + "/latest"
 	t.Cleanup(func() { releasesURL = was; s.Close() })
 }
 

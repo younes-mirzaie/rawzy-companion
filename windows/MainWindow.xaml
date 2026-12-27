@@ -61,7 +61,7 @@
                     </StackPanel>
                     <ProgressBar x:Name="Bars" Maximum="1" Width="280" AutomationProperties.Name="Progress" />
                     <StackPanel x:Name="Question" Spacing="4">
-                        <TextBox x:Name="Answer" InputScope="Url" KeyDown="Answer_KeyDown" />
+                        <TextBox x:Name="Answer" KeyDown="Answer_KeyDown" />
                         <TextBlock x:Name="Wrong" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"
                                    Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
                     </StackPanel>

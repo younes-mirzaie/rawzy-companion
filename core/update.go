@@ -31,13 +31,11 @@ const (
 	newSuffix = ".new"
 )
 
-var releasesURL = "https://api.github.com/repos/younes-mirzaie/rawzy-companion/releases?per_page=50"
+var releasesURL = "https://api.github.com/repos/younes-mirzaie/rawzy-companion/releases/latest"
 
 type release struct {
-	Tag        string `json:"tag_name"`
-	Draft      bool   `json:"draft"`
-	Prerelease bool   `json:"prerelease"`
-	Assets     []struct {
+	Tag    string `json:"tag_name"`
+	Assets []struct {
 		Name   string `json:"name"`
 		URL    string `json:"browser_download_url"`
 		Digest string `json:"digest"` // sha256:...
@@ -78,26 +76,20 @@ func update(app string, s *screen) bool {
 	if err != nil {
 		return false
 	}
-	var all []release
-	if json.Unmarshal(b, &all) != nil {
+	var latest release
+	if json.Unmarshal(b, &latest) != nil {
 		return false
 	}
-	best, url, digest := version, "", ""
-	for _, r := range all {
-		v := strings.TrimPrefix(r.Tag, tagPrefix)
-		if v == r.Tag || r.Draft || r.Prerelease || !newer(v, best) {
-			continue
-		}
-		for _, a := range r.Assets {
-			if a.Name == assetName() && strings.HasPrefix(a.Digest, "sha256:") {
-				best, url, digest = v, a.URL, strings.TrimPrefix(a.Digest, "sha256:")
-			}
+	next, url, digest := strings.TrimPrefix(latest.Tag, tagPrefix), "", ""
+	for _, a := range latest.Assets {
+		if a.Name == assetName() && strings.HasPrefix(a.Digest, "sha256:") {
+			url, digest = a.URL, strings.TrimPrefix(a.Digest, "sha256:")
 		}
 	}
-	if url == "" {
+	if url == "" || !newer(next, version) {
 		return false
 	}
-	s.put(view{Title: "Updating to " + best, Busy: true, Progress: -1})
+	s.put(view{Title: "Updating to " + next, Busy: true, Progress: -1})
 	ctx, cancelDownload := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancelDownload()
 	if b, err = download(ctx, url, maxUpdate); err != nil {
@@ -108,7 +100,7 @@ func update(app string, s *screen) bool {
 		return false
 	}
 	if replace(app, b) != nil {
-		s.notice = "Couldn't update to " + best + ". Download it from GitHub."
+		s.notice = "Couldn't update to " + next + ". Download it from GitHub."
 		return false
 	}
 	return true

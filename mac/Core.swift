@@ -128,7 +128,6 @@ final class Core: ObservableObject {
     private func startAtLogin() {
         guard page.startup != startsAtLogin else { return }
         startsAtLogin = page.startup
-        try? SMAppService.mainApp.unregister()  // from before 0.14
         guard page.startup else {
             try? FileManager.default.removeItem(at: Self.agent)
             loginRefused = false

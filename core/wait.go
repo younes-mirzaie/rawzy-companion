@@ -16,18 +16,28 @@ var knockEvery = 3 * time.Second
 // calls gives a phone whose sync button is tapped, until ctx ends, and those on which syncing in the
 // background was turned on or off. This side keeps a request open
 // for that, so that nothing here has to be open to the network.
-func calls(ctx context.Context, phones []linked) (called, turned chan *phone) {
+func (s *screen) calls(ctx context.Context, phones []linked) (called, turned chan *phone) {
 	called, turned = make(chan *phone), make(chan *phone)
 	for _, l := range phones {
 		if l.Waits {
-			go l.wait(ctx, called, turned)
+			go l.wait(ctx, &s.bells, called, turned)
 		}
 	}
 	return called, turned
 }
 
-func (l linked) wait(ctx context.Context, called, turned chan<- *phone) {
+func (l linked) wait(ctx context.Context, b *bells, called, turned chan<- *phone) {
+	rest := func() {
+		select {
+		case <-time.After(knockEvery):
+		case <-ctx.Done():
+		}
+	}
 	for ctx.Err() == nil {
+		if b.hears(l.Key) { // then its button comes over Bluetooth (bell.go), and it may be asleep
+			rest()
+			continue
+		}
 		began := time.Now()
 		ask, done := context.WithTimeout(ctx, knockEvery)
 		p, err := hello(ask, "http://"+l.Address, l.Key)
@@ -52,10 +62,7 @@ func (l linked) wait(ctx context.Context, called, turned chan<- *phone) {
 			}
 		}
 		if time.Since(began) < 2*knockEvery { // otherwise the phone held it as long as it wants to
-			select {
-			case <-time.After(knockEvery):
-			case <-ctx.Done():
-			}
+			rest()
 		}
 	}
 }

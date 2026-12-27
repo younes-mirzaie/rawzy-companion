@@ -391,7 +391,7 @@ func (s *screen) confirm(mark string) {
 	v := view{Title: "Phone linked", State: "done", Ask: "Name", Hint: "Phone", Button: "Start syncing"}
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
-	called, turned := calls(ctx, slices.DeleteFunc(s.cfg.phones(), func(l linked) bool { return l.mark() != mark }))
+	called, turned := s.calls(ctx, slices.DeleteFunc(s.cfg.phones(), func(l linked) bool { return l.mark() != mark }))
 	for show := true; ; {
 		phones := s.cfg.phones()
 		i := slices.IndexFunc(phones, func(l linked) bool { return l.mark() == mark })

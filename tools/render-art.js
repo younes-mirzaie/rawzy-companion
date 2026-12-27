@@ -13,19 +13,11 @@ const box = (left, top, width, height, more) =>
   `position:absolute;left:${left}px;top:${top}px;width:${width}px;height:${height}px;${more || ''}`;
 const img = (name, left, top, width, height) => `<img src="${uri(name)}" style="${box(left, top, width, height)}">`;
 
-// the icon with its background, from the drawing made for that size
-function plated(side) {
-  if (side === 16) return img('icon-16.svg', 0, 0, 16, 16);
-  if (side === 20) return img('icon-24.svg', -2, -2, 24, 24);
-  if (side === 24) return img('icon-24.svg', 0, 0, 24, 24);
-  // a unit of side / 32 keeps the edges on whole pixels, or close to it
-  if (side <= 64) return `<div style="${box(0, 0, side, side, `background:${PLATE}`)}"></div>` + bare(side, side, side / 32);
-  return img('icon.svg', 0, 0, side, side);
-}
-
-// the picture alone with film holes `unit` px wide, its monitor in the middle
-function bare(w, h, unit) {
-  return img('picture.svg', Math.round((w - 24 * unit) / 2), Math.round((h - 24 * unit) / 2), 25 * unit, 24 * unit);
+// without a background, from the drawing made for that size
+function windows(side) {
+  if (side === 16) return img('windows-16.svg', 0, 0, 16, 16);
+  if (side === 20 || side === 24) return img('windows-24.svg', 0, 0, side, side);
+  return img('windows.svg', 0, 0, side, side);
 }
 
 // macOS wants a rounded shape that fills 824 of 1024
@@ -99,7 +91,7 @@ function icns(images) {   // [type, png]
   const save = (dir, name, data) => fs.writeFileSync(path.join(dir, name), data);
 
   const win = [];
-  for (const t of [16, 20, 24, 32, 40, 48, 64, 128, 256]) win.push([t, await rgba(page, t, await draw(t, t, plated(t)))]);
+  for (const t of [16, 20, 24, 32, 40, 48, 64, 128, 256]) win.push([t, await rgba(page, t, await draw(t, t, windows(t)))]);
   save(path.join(root, 'windows'), 'icon.ico', ico(win));
 
   const apple = [];

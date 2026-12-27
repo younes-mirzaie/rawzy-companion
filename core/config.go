@@ -21,7 +21,7 @@ type linked struct {
 	Address string    `json:"address"`      // where it was last
 	ID      string    `json:"id,omitempty"` // its own number, the same when it is linked again; empty when it doesn't say
 	at      string    // where it says it is now, over Bluetooth
-	Key     string    `json:"key"`              // from the QR code; empty in a link from before 0.12, which can only be removed
+	Key     string    `json:"key"`              // from the QR code
 	Name    string    `json:"name,omitempty"`   // what it calls itself; empty when it doesn't say
 	Called  string    `json:"called,omitempty"` // the person's own name for it
 	Folder  string    `json:"folder,omitempty"` // a whole path when it was chosen; otherwise inside the photo folder, or empty for that itself
@@ -44,11 +44,7 @@ func (l linked) name() string {
 
 // mark names a phone to the window without giving its key away.
 func (l linked) mark() string {
-	id := l.Key
-	if id == "" {
-		id = l.Address + " " + l.Name
-	}
-	h := sha256.Sum256([]byte(id))
+	h := sha256.Sum256([]byte(l.Key))
 	return hex.EncodeToString(h[:8])
 }
 
@@ -291,6 +287,8 @@ func loadConfig() *config {
 			c = &config{}
 		}
 	}
+	// without its key, a phone has to be linked again
+	c.Phones = slices.DeleteFunc(c.Phones, func(l linked) bool { return l.Key == "" })
 	return c
 }
 
@@ -306,7 +304,7 @@ func (l *linked) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, (*plain)(l)); err != nil {
 		return err
 	}
-	l.Key = unseal(l.Key) // empty when it can't be opened: then the phone has to be linked again
+	l.Key = unseal(l.Key) // empty when it can't be opened
 	return nil
 }
 
