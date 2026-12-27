@@ -4,7 +4,6 @@
 package main
 
 import (
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -90,8 +89,7 @@ func TestSeveralPhones(t *testing.T) {
 	}
 }
 
-// A link from before syncing was encrypted has no key. It stays until the person removes it, and
-// doesn't bring up the QR code or keep others from syncing.
+// A link whose key is lost can't be used, and is gone.
 func TestLinkWithoutAKey(t *testing.T) {
 	home := t.TempDir()
 	for _, v := range []string{"XDG_CONFIG_HOME", "AppData", "HOME"} {
@@ -99,18 +97,8 @@ func TestLinkWithoutAKey(t *testing.T) {
 	}
 	path, _ := configPath()
 	os.MkdirAll(filepath.Dir(path), 0o700)
-	os.WriteFile(path, []byte(`{"phones":[{"address":"192.168.1.20:8096","token":"a","name":"Lumia"},
-		{"address":"192.168.1.30:8096","token":"b","name":"iPhone 13"}]}`), 0o600)
-	c := loadConfig()
-	phone := newPhone(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("{}")) })
-	defer phone.Close()
-	dead := linked{Address: strings.TrimPrefix(phone.URL, "http://")}
-	there, missing := lastKnown([]linked{dead, {Address: dead.Address, Key: mine}}, time.Second)
-	if len(c.phones()) != 2 || len(there) != 1 || there[0].key != mine || len(missing) != 1 {
-		t.Fatal(c.phones(), there, missing)
-	}
-	rows, _, _, _, _ := c.shown()
-	c.forget(rows[0].ID)
+	os.WriteFile(path, []byte(`{"phones":[{"address":"192.168.1.20:8096","name":"Lumia"},
+		{"address":"192.168.1.30:8096","key":"b","name":"iPhone 13"}]}`), 0o600)
 	if p := loadConfig().phones(); len(p) != 1 || p[0].Name != "iPhone 13" {
 		t.Fatal(p)
 	}

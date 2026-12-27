@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strings"
@@ -101,6 +102,35 @@ func TestWakesAPhoneThatComesNear(t *testing.T) {
 	}
 	if lists.Load() != 2 {
 		t.Fatal("the button on the phone did nothing")
+	}
+}
+
+// A phone that hears its bell isn't asked over Wi-Fi all the time, until it doesn't hear it any more.
+func TestLeavesAPhoneWithABellAlone(t *testing.T) {
+	defer func(d time.Duration) { knockEvery = d }(knockEvery)
+	knockEvery = 20 * time.Millisecond
+	var knocks atomic.Int32
+	phone := newPhone(func(w http.ResponseWriter, r *http.Request) {
+		knocks.Add(1)
+		panic(http.ErrAbortHandler)
+	})
+	defer phone.Close()
+	l := linked{Address: strings.TrimPrefix(phone.URL, "http://"), Key: mine, Waits: true, Bell: true, Wake: true}
+	s := &screen{cfg: &config{Phones: []linked{l}}, bells: bells{came: make(chan struct{}, 1)}}
+	s.hear("near", l.bell())
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	s.calls(ctx, s.cfg.phones())
+	time.Sleep(200 * time.Millisecond)
+	if n := knocks.Load(); n != 0 {
+		t.Fatal("knocked", n)
+	}
+	s.hear("gone", l.bell())
+	for i := 0; i < 100 && knocks.Load() < 2; i++ {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if knocks.Load() < 2 {
+		t.Fatal("didn't knock again")
 	}
 }
 

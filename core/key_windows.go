@@ -26,7 +26,7 @@ func seal(key string) string {
 	return sealed + base64.StdEncoding.EncodeToString(taken(out))
 }
 
-// unseal gives the key back, or nothing when Windows can't open it. Keys from before 0.13.1 are as they were.
+// unseal gives the key back, or nothing when Windows can't open it. A key that Windows couldn't encrypt is as it was.
 func unseal(kept string) string {
 	text, ok := strings.CutPrefix(kept, sealed)
 	if !ok {

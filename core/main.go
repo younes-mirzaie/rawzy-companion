@@ -136,7 +136,7 @@ func (s *screen) wait(v view, d time.Duration) (pressed bool) {
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
-	called, turned := calls(ctx, s.cfg.phones())
+	called, turned := s.calls(ctx, s.cfg.phones())
 	for {
 		select {
 		case s.caller = <-called:
@@ -195,9 +195,6 @@ func main() {
 	out := json.NewEncoder(os.Stdout)
 	cfg := loadConfig()
 	cfg.base = photoFolder(*app, cfg)
-	if len(cfg.Phones) > 0 {
-		cfg.change(func() {}) // keys from before 0.13.1 aren't protected yet
-	}
 	refusal := ""
 	if *chosen != "" && *phone != "" {
 		if user := cfg.setFolder(*phone, *chosen); user != "" {
