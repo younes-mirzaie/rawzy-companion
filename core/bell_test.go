@@ -160,8 +160,14 @@ func TestGoesOnWhenThePhoneComes(t *testing.T) {
 	if lists.Load() == 0 {
 		t.Fatal("still says that the phone isn't there")
 	}
-	s.answers <- ""
-	<-done
+	for { // an answer counts only for the view that shows then
+		select {
+		case <-done:
+			return
+		case s.answers <- "":
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
 }
 
 // The sync button here wakes the phone, also when it isn't set to sync in the background; that the
