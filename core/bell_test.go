@@ -134,6 +134,36 @@ func TestLeavesAPhoneWithABellAlone(t *testing.T) {
 	}
 }
 
+// Asked for before the phone hears the bell, as right after this app was opened, the sync goes on once it does.
+func TestGoesOnWhenThePhoneComes(t *testing.T) {
+	s, b, _, lists := sleeper(t, false)
+	looks := make(chan bool, 9)
+	show := s.show
+	s.show = func(v view) {
+		show(v)
+		if v.Button == "Look again" {
+			looks <- true
+		}
+	}
+	done := make(chan struct{})
+	go func() {
+		for lists.Load() == 0 {
+			s.run()
+		}
+		close(done)
+	}()
+	<-looks
+	s.hear("near", b)
+	for i := 0; i < 250 && lists.Load() == 0; i++ {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if lists.Load() == 0 {
+		t.Fatal("still says that the phone isn't there")
+	}
+	s.answers <- ""
+	<-done
+}
+
 // The sync button here wakes the phone, also when it isn't set to sync in the background; that the
 // phone comes near doesn't start a sync then.
 func TestButtonWakesPhone(t *testing.T) {

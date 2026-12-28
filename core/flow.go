@@ -341,7 +341,10 @@ func (s *screen) connect() []*phone {
 			return there
 		}
 		v := unfound(phones, stranger)
-		if !s.wait(v, lookAgain) {
+		s.missed = true
+		again := s.wait(v, lookAgain)
+		s.missed = false
+		if !again {
 			return nil
 		}
 		if p := s.caller; p != nil {
