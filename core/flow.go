@@ -284,9 +284,13 @@ func (s *screen) copyFrom(p *phone, l linked, several bool) (total int, copied t
 				Progress: float64(at.index-1) / float64(at.count)})
 			return
 		}
+		detail := at.name
+		if at.waiting {
+			detail = "Waiting for iCloud"
+		}
 		s.put(view{
 			Title:    fmt.Sprintf("Copying %d of %d", at.index, at.count) + from,
-			Detail:   at.name + ", " + size(max(at.total-at.done, 0)) + " left",
+			Detail:   detail + ", " + size(max(at.total-at.done, 0)) + " left",
 			Progress: float64(at.done) / float64(max(at.total, 1)),
 		})
 	})
