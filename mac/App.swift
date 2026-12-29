@@ -6,7 +6,7 @@ import SwiftUI
 @main
 struct RawPhotosSync: App {
     @NSApplicationDelegateAdaptor(Delegate.self) var delegate
-    @StateObject var core = Core()
+    @StateObject private var core = Core()
 
     var body: some Scene {
         Window("Rawzy Companion", id: "main") {

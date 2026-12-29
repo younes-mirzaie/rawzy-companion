@@ -1,0 +1,75 @@
+# Looks for bugs, known security holes and unused code. Apart from the release (build.yml), which
+# doesn't wait for it. Security holes also once a week, because new ones are found in old code.
+name: Checks
+on:
+  workflow_dispatch:
+  push:
+    paths-ignore: ["**.md"]
+  schedule:
+    - cron: "17 6 * * 1"
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run: { working-directory: core }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version: stable, cache: false }
+      - run: |
+          go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+      - name: Bugs and unused code
+        run: for os in windows darwin; do GOOS=$os go vet . && GOOS=$os staticcheck . || exit 1; done
+      - name: Known security holes
+        if: ${{ !cancelled() }}
+        run: for os in windows darwin; do GOOS=$os govulncheck . || exit 1; done
+
+  windows:
+    if: github.event_name != 'schedule'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with: { dotnet-version: 10.0.x }
+      - run: |
+          New-Item windows/obj/sync-core.exe -Force | Out-Null   # the app only carries it
+          dotnet build windows/RawPhotosSync.csproj -c Release -p:Platform=x64 -p:AnalysisLevel=latest-recommended -warnaserror
+
+  mac:
+    if: github.event_name != 'schedule'
+    runs-on: macos-26-intel
+    timeout-minutes: 15
+    env:
+      SWIFTLINT: https://github.com/realm/SwiftLint/releases/download/0.65.1/portable_swiftlint.zip
+      SWIFTLINT_SHA256: c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0
+      # the last open source version
+      PERIPHERY: https://github.com/peripheryapp/periphery/releases/download/3.8.0/periphery-3.8.0.zip
+      PERIPHERY_SHA256: 07d4e286e31dd79164df39097e0b59f533c94badbe18158464a455ea88a166d7
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Bugs
+        run: |
+          curl -sfL --retry 3 -o "$RUNNER_TEMP/swiftlint.zip" "$SWIFTLINT"
+          echo "$SWIFTLINT_SHA256  $RUNNER_TEMP/swiftlint.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/swiftlint.zip" -d "$RUNNER_TEMP/swiftlint"
+          "$RUNNER_TEMP/swiftlint/swiftlint" lint --strict --quiet mac
+      - name: Unused code
+        if: ${{ !cancelled() }}
+        run: |
+          curl -sfL --retry 3 -o "$RUNNER_TEMP/periphery.zip" "$PERIPHERY"
+          echo "$PERIPHERY_SHA256  $RUNNER_TEMP/periphery.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/periphery.zip" -d "$RUNNER_TEMP/periphery"
+          mkdir "$RUNNER_TEMP/objects"
+          sources=$(sed -n 's/^  swiftc .*"\$work\/app-\$arch" //p' mac/build.sh)
+          root=$PWD
+          (cd "$RUNNER_TEMP/objects" && swiftc -c -swift-version 5 -parse-as-library -module-name Rawzy \
+            -target x86_64-apple-macos13.0 -index-store-path "$RUNNER_TEMP/index" $(printf "$root/mac/%s " $sources))
+          echo "{\"indexstores\": [\"$RUNNER_TEMP/index\"], \"test_targets\": [], \"plists\": [\"$root/mac/Info.plist\"], \"xibs\": [], \"xcdatamodels\": [], \"xcmappingmodels\": []}" > "$RUNNER_TEMP/periphery.json"
+          "$RUNNER_TEMP/periphery/periphery" scan --strict --disable-update-check --retain-encodable-properties \
+            --generic-project-config "$RUNNER_TEMP/periphery.json"

@@ -168,7 +168,7 @@ sealed class Bell(DispatcherQueue window, Action<string, string> says, Action ch
         if (hung.Heard == some || !_hung.TryGetValue(bell, out var now) || now != hung) return;
         hung.Heard = some;
         says(bell, some ? "near" : "gone");
-        if (some && _ringing.Contains(bell)) Send(1, [bell]);
+        if (some && _ringing.Contains(bell)) Send(1, new[] { bell });
     }
 
     void TakeDown(string bell, Hung hung)

@@ -1,0 +1,3 @@
+[*.cs]
+# a window has no Dispose; it lets go of its things when it closes
+dotnet_diagnostic.CA1001.severity = none
