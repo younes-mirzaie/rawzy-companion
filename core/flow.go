@@ -159,10 +159,7 @@ func (s *screen) nearby(phones []linked) []*phone {
 func (s *screen) sync(there []*phone, asked bool) (again bool) {
 	s.looking, s.there = nil, nil // what that finds is out of date after this
 	phones := s.cfg.phones()
-	// so that a phone doesn't fall asleep in the middle, even when Rawzy leaves its screen
-	s.ring(slices.DeleteFunc(slices.Clone(phones), func(l linked) bool {
-		return !slices.ContainsFunc(there, func(p *phone) bool { return p.key == l.Key })
-	}))
+	s.keepAwake(there)
 	several := len(phones) > 1
 	var problems []string
 	partly := true // whatever went wrong was only about some of the photos
@@ -179,6 +176,18 @@ func (s *screen) sync(there []*phone, asked bool) (again bool) {
 		l := phones[i]
 		synced[l.Key] = true
 		t, c, err := s.copyFrom(p, l, several)
+		// one that still hears its bell is awake, or soon is, so this goes on where it stopped
+		for tries := 0; tries < 3 && phoneLeft(err) && closing.Err() == nil && s.bells.hears(l.Key); tries++ {
+			back := s.reach([]linked{l}, []string{l.Key})
+			if len(back) == 0 {
+				break
+			}
+			var more tally
+			if t, more, err = s.copyFrom(back[0], l, several); more != (tally{}) {
+				c.join(more)
+				tries = -1
+			}
+		}
 		total += t
 		copied.join(c)
 		if c != (tally{}) || err == nil && l.Copied.IsZero() {
