@@ -179,7 +179,7 @@ struct Content: View {
     }
 
     @ViewBuilder private func button(_ page: Page) -> some View {
-        if page.qr != nil {
+        if page.qr != nil || page.button == "Cancel" {
             Button(page.button.capitalized) { core.reply("") }
                 .controlSize(.large).keyboardShortcut(.cancelAction)
         } else {

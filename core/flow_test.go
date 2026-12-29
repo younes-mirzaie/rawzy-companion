@@ -5,6 +5,7 @@ package main
 
 import (
 	"fmt"
+	"net"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -184,6 +185,48 @@ func TestAgo(t *testing.T) {
 	} {
 		if got := ago(now.Add(-age), now); got != want {
 			t.Errorf("%v: %q, not %q", age, got, want)
+		}
+	}
+}
+
+// Without a network there is no QR code to scan, and it comes once there is one.
+func TestLinkingWaitsForNetwork(t *testing.T) {
+	defer func(f func() bool, d time.Duration) { offline, lookEvery = f, d }(offline, lookEvery)
+	var off atomic.Bool
+	off.Store(true)
+	offline, lookEvery = off.Load, 20*time.Millisecond
+	views := make(chan view, 1)
+	s := &screen{cfg: &config{base: t.TempDir()}, show: func(v view) { views <- v }, answers: make(chan string, 1)}
+	done := make(chan *phone)
+	go func() { done <- s.link(true) }()
+	if v := <-views; v.Title != "No network" || v.QR != nil || v.Button != "Cancel" {
+		t.Fatal(v)
+	}
+	off.Store(false)
+	if v := <-views; v.QR == nil || v.Button != "Cancel" {
+		t.Fatal(v)
+	}
+	off.Store(true)
+	if v := <-views; v.Title != "No network" || v.QR != nil {
+		t.Fatal(v)
+	}
+	s.answers <- ""
+	if p := <-done; p != nil {
+		t.Fatal(p)
+	}
+}
+
+func TestLocalNetworks(t *testing.T) {
+	const up = net.FlagUp | net.FlagBroadcast
+	for name, flags := range map[string]net.Flags{"en0": up, "Wi-Fi": up, "vEthernet (External)": up} {
+		if !isLocal(name, flags) {
+			t.Error(name)
+		}
+	}
+	for name, flags := range map[string]net.Flags{"en1": 0, "lo0": net.FlagUp | net.FlagLoopback, "utun3": net.FlagUp | net.FlagPointToPoint,
+		"vEthernet (WSL (Hyper-V firewall))": up, "vEthernet (Default Switch)": up} {
+		if isLocal(name, flags) {
+			t.Error(name)
 		}
 	}
 }
