@@ -452,14 +452,15 @@ func (s *screen) linkAnother() bool {
 var lookEvery = 3 * time.Second
 
 // link shows a QR code with a new key and waits until a phone knows that key, because it scanned the
-// code. When the person can cancel, which is not for the very first phone, it returns nil then.
+// code. Without a network no phone could, so it says that instead for as long. When the person can cancel, which is not for the very first phone, it returns nil then.
 func (s *screen) link(cancel bool) *phone {
 	k := make([]byte, keySize)
 	rand.Read(k)
 	key := hex.EncodeToString(k)
 	v := view{Title: "Scan with Rawzy on your phone"}
+	none := view{Title: "No network", State: "problem", Detail: noNetwork}
 	if cancel {
-		v.Button = "Cancel"
+		v.Button, none.Button = "Cancel", "Cancel"
 	}
 	if c, err := qr.Encode("rawzy:link?key="+key+"&name="+url.PathEscape(deviceName()), qr.M); err == nil {
 		v.QR = c.PNG()
@@ -482,7 +483,12 @@ func (s *screen) link(cancel bool) *phone {
 			}
 		}
 	}()
-	s.put(v)
+	off := offline()
+	if off {
+		s.put(none)
+	} else {
+		s.put(v)
+	}
 	var near *phone
 	again := time.NewTicker(pause)
 	defer again.Stop()
@@ -499,6 +505,13 @@ func (s *screen) link(cancel bool) *phone {
 				near = l[0]
 			}
 		case <-again.C:
+			if now := offline(); now != off {
+				off = now
+				if s.last = v; off {
+					s.last = none
+				}
+				s.again() // a Cancel that was just pressed still counts
+			}
 			if near == nil {
 				continue
 			}

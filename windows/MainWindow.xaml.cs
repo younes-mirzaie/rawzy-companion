@@ -173,7 +173,7 @@ public sealed partial class MainWindow : Window
         PlacePath.Text = v.Place;
         Go.Content = v.Button;
         Go.Visibility = Seen(v.Button != "");
-        Go.Style = (Style)Application.Current.Resources[v.Qr == null ? "AccentButtonStyle" : "DefaultButtonStyle"];
+        Go.Style = (Style)Application.Current.Resources[v.Qr == null && v.Button != "Cancel" ? "AccentButtonStyle" : "DefaultButtonStyle"];
         Folder.Text = Path.GetFileName(v.Folder) is { Length: > 0 } name ? name : v.Folder;
         AutomationProperties.SetName(Folder, "Photo folder: " + Folder.Text);
         ToolTipService.SetToolTip(Folder, v.Folder);

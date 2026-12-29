@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -174,13 +175,29 @@ feed:
 	return found
 }
 
-// offline is whether this computer has no address on any network.
-func offline() bool {
-	addrs, err := net.InterfaceAddrs()
-	return err == nil && !slices.ContainsFunc(addrs, func(a net.Addr) bool {
-		n, ok := a.(*net.IPNet)
-		return ok && n.IP.IsGlobalUnicast() // not itself, and not one it made up
+// offline is whether this computer has no address on a local network. A test can say otherwise.
+var offline = func() bool {
+	faces, err := net.Interfaces()
+	if err != nil {
+		return false
+	}
+	return !slices.ContainsFunc(faces, func(f net.Interface) bool {
+		if !isLocal(f.Name, f.Flags) {
+			return false
+		}
+		addrs, err := f.Addrs()
+		return err != nil || slices.ContainsFunc(addrs, func(a net.Addr) bool {
+			n, ok := a.(*net.IPNet)
+			return ok && n.IP.IsGlobalUnicast() // not one it made up
+		})
 	})
+}
+
+// isLocal is whether a phone can be at the other side: not in a VPN, nor in the networks that Windows
+// makes for its own virtual machines.
+func isLocal(name string, flags net.Flags) bool {
+	return flags&net.FlagUp != 0 && flags&(net.FlagLoopback|net.FlagPointToPoint) == 0 &&
+		!strings.HasPrefix(name, "vEthernet (WSL") && !strings.HasPrefix(name, "vEthernet (Default Switch")
 }
 
 // neighbors lists the other addresses on the networks this computer is on.
