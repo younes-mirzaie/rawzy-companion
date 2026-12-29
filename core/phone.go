@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -40,6 +41,9 @@ func phoneLeft(err error) bool {
 // how long the phone may go silent before a copy counts as stopped
 var stall = 30 * time.Second
 
+// how long the phone may take to get a photo from iCloud before the sync goes on another time
+var cloudWait = 10 * time.Minute
+
 type photo struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -60,6 +64,7 @@ type phone struct {
 	waits  bool   // it has a sync button that this side can wait for
 	bell   bool   // Bluetooth can wake it
 	wake   bool   // and the person wants that
+	picks  bool   // it says which photo to copy next, and gets the others from iCloud meanwhile
 	wifi   string // its base on Wi-Fi, while base is a direct link
 }
 
@@ -153,6 +158,41 @@ func (p *phone) list() ([]photo, error) {
 		return nil, errors.New("the phone couldn't answer")
 	}
 	return l, nil
+}
+
+// maxPick is how many photos the phone is asked about at once: a request has room for some 700.
+const maxPick = 500
+
+// pick asks the phone which of the photos to copy next, as an index. A photo that is only in iCloud has
+// to come to the phone first; the phone starts on the next few of those. It is -1 when none is there yet,
+// which the phone takes 2 seconds to say.
+func (p *phone) pick(photos []photo) (int, error) {
+	if !p.picks {
+		return 0, nil
+	}
+	photos = photos[:min(len(photos), maxPick)]
+	ids := make([]string, len(photos))
+	for i, ph := range photos {
+		ids[i] = ph.ID
+	}
+	ctx, cancel := context.WithTimeout(closing, stall)
+	defer cancel()
+	a, err := p.do(ctx, "POST", "/api/next", strings.Join(ids, "\n"))
+	if err != nil {
+		if stops(err) {
+			return 0, err
+		}
+		return 0, nil // in the order of the list, as with other phones
+	}
+	defer a.Body.Close()
+	if a.StatusCode == http.StatusNoContent {
+		return -1, nil
+	}
+	id, err := io.ReadAll(io.LimitReader(a.Body, 100))
+	if err != nil {
+		return 0, errStopped
+	}
+	return max(slices.Index(ids, string(id)), 0), nil
 }
 
 // prove tells the phone the SHA-256 of a copy, which the phone compares with its own photo.

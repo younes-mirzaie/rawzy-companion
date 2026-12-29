@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -37,6 +38,7 @@ type progress struct {
 	done, total  int64
 	index, count int
 	name         string
+	waiting      bool // for photos that the phone gets from iCloud
 	checking     bool // comparing copies made earlier, for a phone that clears copied photos
 }
 
@@ -132,12 +134,32 @@ func syncTo(folder string, p *phone, photos []photo, faster func(wait time.Durat
 	at.count = len(todo)
 	var copied tally
 	last, tried := time.Time{}, time.Time{}
-	for i, ph := range todo {
+	for len(todo) > 0 {
 		if faster != nil && p.wifi == "" && at.total-at.done > worthDirect && time.Since(tried) > time.Minute {
 			faster(10 * time.Second)
 			tried = time.Now()
 		}
-		at.index, at.name = i+1, ph.Name
+		at.index++
+		next, waited := -1, time.Now()
+		for {
+			err := p.orWifi(func() (err error) {
+				next, err = p.pick(todo)
+				return err
+			})
+			if err == nil && next < 0 && time.Since(waited) > cloudWait {
+				err = errStopped
+			}
+			if err != nil {
+				return copied, err
+			}
+			if at.waiting = next < 0; !at.waiting {
+				break
+			}
+			show(at)
+		}
+		ph := todo[next]
+		todo = slices.Delete(todo, next, next+1)
+		at.name = ph.Name
 		before := at.done
 		err := p.orWifi(func() error {
 			at.done = before

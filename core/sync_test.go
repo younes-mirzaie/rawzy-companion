@@ -147,6 +147,62 @@ func TestGoesOnWhereItStopped(t *testing.T) {
 	}
 }
 
+// The phone says what comes next, so photos that are only in iCloud don't hold up the others.
+func TestPhonePicks(t *testing.T) {
+	var got []string
+	asked := 0
+	s := newPhone(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/next" {
+			got = append(got, strings.TrimPrefix(r.URL.Path, "/raw/"))
+			fmt.Fprint(w, "12345")
+			return
+		}
+		b, _ := io.ReadAll(r.Body)
+		switch asked++; asked {
+		case 1:
+			if string(b) != "cloud\nhere\nlast" {
+				t.Error(string(b))
+			}
+			fmt.Fprint(w, "here")
+		case 2:
+			w.WriteHeader(http.StatusNoContent)
+		case 3:
+			fmt.Fprint(w, "cloud")
+		default:
+			http.Error(w, "Couldn't.", http.StatusInternalServerError)
+		}
+	})
+	defer s.Close()
+	waits := 0
+	l := []photo{{ID: "cloud", Name: "a.dng", Size: 5}, {ID: "here", Name: "b.dng", Size: 5}, {ID: "last", Name: "c.dng", Size: 5}}
+	n, err := syncTo(t.TempDir(), &phone{base: s.URL, key: mine, picks: true}, l, nil, func(at progress) {
+		if at.waiting {
+			waits++
+			if at.index != 2 || at.count != 3 || at.done != 5 {
+				t.Error(at)
+			}
+		}
+	})
+	if n.photos != 3 || err != nil || fmt.Sprint(got) != "[here cloud last]" || waits != 1 {
+		t.Fatal(n, err, got, waits)
+	}
+}
+
+// When iCloud takes too long, the sync ends and can go on later.
+func TestCloudTakesTooLong(t *testing.T) {
+	defer func(d time.Duration) { cloudWait = d }(cloudWait)
+	cloudWait = 50 * time.Millisecond
+	s := newPhone(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(10 * time.Millisecond)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	defer s.Close()
+	_, err := syncTo(t.TempDir(), &phone{base: s.URL, key: mine, picks: true}, []photo{{ID: "1", Name: "a.dng", Size: 5}}, nil, func(progress) {})
+	if !errors.Is(err, errStopped) {
+		t.Fatal(err)
+	}
+}
+
 func TestDirectLink(t *testing.T) {
 	content := strings.Repeat("0123456789", 6e6)
 	broken := false

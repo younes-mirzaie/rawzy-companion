@@ -141,11 +141,28 @@ func (s *screen) ring(phones []linked) (heard []string) {
 			s.rung[l.Key] = onTheWall()
 		}
 	}
-	if !slices.Equal(ringing, s.ringing) {
-		s.ringing = ringing
+	s.setRinging(ringing)
+	return heard
+}
+
+// keepAwake rings while photos are copied from these phones, so that they don't fall asleep in the middle,
+// even when Rawzy leaves their screen. One that doesn't hear its bell yet may do so before the end.
+func (s *screen) keepAwake(there []*phone) {
+	var ringing []string
+	for _, l := range s.cfg.phones() {
+		if l.Bell && slices.ContainsFunc(there, func(p *phone) bool { return p.key == l.Key }) {
+			ringing = append(ringing, l.bell())
+			s.rung[l.Key] = onTheWall()
+		}
+	}
+	s.setRinging(ringing)
+}
+
+func (s *screen) setRinging(bells []string) {
+	if !slices.Equal(bells, s.ringing) {
+		s.ringing = bells
 		s.again()
 	}
-	return heard
 }
 
 // reach is lastKnown for phones that are waking up: it goes on until all of those are there.

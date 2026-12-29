@@ -134,8 +134,87 @@ func TestLeavesAPhoneWithABellAlone(t *testing.T) {
 	}
 }
 
+// Asked for before the phone hears the bell, as right after this app was opened, the sync goes on once it does.
+func TestGoesOnWhenThePhoneComes(t *testing.T) {
+	s, b, _, lists := sleeper(t, false)
+	looks := make(chan bool, 9)
+	show := s.show
+	s.show = func(v view) {
+		show(v)
+		if v.Button == "Look again" {
+			looks <- true
+		}
+	}
+	done := make(chan struct{})
+	go func() {
+		for lists.Load() == 0 {
+			s.run()
+		}
+		close(done)
+	}()
+	<-looks
+	s.hear("near", b)
+	for i := 0; i < 250 && lists.Load() == 0; i++ {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if lists.Load() == 0 {
+		t.Fatal("still says that the phone isn't there")
+	}
+	for { // an answer counts only for the view that shows then
+		select {
+		case <-done:
+			return
+		case s.answers <- "":
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
 // The sync button here wakes the phone, also when it isn't set to sync in the background; that the
 // phone comes near doesn't start a sync then.
+// A copy that breaks off goes on at once while the phone hears its bell, which rings all the time.
+func TestGoesOnWhileThePhoneIsNear(t *testing.T) {
+	var asked atomic.Int32
+	server := newPhone(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/hello":
+			fmt.Fprint(w, `{"bell":true,"wake":true}`)
+		case "/api/list":
+			fmt.Fprint(w, `[{"id":"1","name":"1.dng","size":5},{"id":"2","name":"2.dng","size":5}]`)
+		default:
+			if asked.Add(1) == 2 {
+				panic(http.ErrAbortHandler)
+			}
+			fmt.Fprint(w, "12345")
+		}
+	})
+	defer server.Close()
+	l := linked{Address: strings.TrimPrefix(server.URL, "http://"), Key: mine, Bell: true, Wake: true}
+	var rings []string
+	s := &screen{cfg: &config{Phones: []linked{l}, Background: true, base: t.TempDir()}, answers: make(chan string, 1), changed: make(chan struct{}, 1),
+		due: map[string]time.Time{}, rung: map[string]time.Time{}, bells: bells{came: make(chan struct{}, 1)}}
+	s.show = func(v view) {
+		if r := fmt.Sprint(v.Ring); len(rings) == 0 || rings[len(rings)-1] != r {
+			rings = append(rings, r)
+		}
+		if v.State == "done" {
+			select {
+			case s.answers <- "":
+			default:
+			}
+		}
+	}
+	s.hear("near", l.bell())
+	p, _ := hello(t.Context(), server.URL, mine)
+	s.sync([]*phone{p}, false)
+	if n := names(t, s.cfg.base); len(n) != 2 || s.unsaid != (tally{}) || s.note != "" && s.note != "2 photos synced" {
+		t.Fatal(n, s.unsaid, s.note)
+	}
+	if fmt.Sprint(rings) != fmt.Sprintf("[[%s] []]", l.bell()) {
+		t.Fatal("didn't ring all the time", rings)
+	}
+}
+
 func TestButtonWakesPhone(t *testing.T) {
 	s, b, rings, _ := sleeper(t, false)
 	s.hear("near", b)

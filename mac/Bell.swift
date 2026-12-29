@@ -20,8 +20,12 @@ final class Bell: NSObject, ObservableObject {
     private var bells: [String] = []
     private var ringing: Set<String> = []
     private var clappers: [String: CBMutableCharacteristic] = [:]
+    private var services: [String: CBMutableService] = [:]
     private var listeners: [String: Set<UUID>] = [:]
     private var timer: Timer?
+    /// Services that macOS hasn't put up yet. An iPhone that connects before that finds no bell.
+    private var hanging = 0
+    private var again: Task<Void, Never>?
     /// iOS lets an app run for about ten seconds after each ring.
     private static let every = 4.0
     /// The same in every service.
@@ -75,23 +79,44 @@ final class Bell: NSObject, ObservableObject {
     private func hang() {
         for bell in listeners.keys { leave(bell) }
         clappers = [:]
+        services = [:]
         guard let manager, manager.state == .poweredOn else { return }
         manager.stopAdvertising()
         manager.removeAllServices()
         guard !bells.isEmpty else { return }
+        hanging = 1 + bells.count
         manager.add(CBMutableService(type: Self.door, primary: true))
-        for bell in bells {
-            let clapper = CBMutableCharacteristic(type: Self.clapper, properties: [.notify, .write], value: nil, permissions: .writeable)
-            let service = CBMutableService(type: CBUUID(string: bell), primary: true)
-            service.characteristics = [clapper]
-            clappers[bell] = clapper
-            manager.add(service)
+        for bell in bells { hang(bell) }
+    }
+
+    private func hang(_ bell: String) {
+        let clapper = CBMutableCharacteristic(type: Self.clapper, properties: [.notify, .write], value: nil, permissions: .writeable)
+        let service = CBMutableService(type: CBUUID(string: bell), primary: true)
+        service.characteristics = [clapper]
+        clappers[bell] = clapper
+        services[bell] = service
+        manager?.add(service)
+    }
+
+    /// Hangs the bells that no iPhone listens to once more, a few times. iOS tells Rawzy about that, also in the
+    /// background, when the iPhone is connected but missed them.
+    private func hangAgain() {
+        again?.cancel()
+        again = Task {
+            for wait in [5, 15, 40] {
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled, let manager, manager.state == .poweredOn else { return }
+                for bell in bells where listeners[bell] == nil {
+                    if let service = services[bell] { manager.remove(service) }
+                    hang(bell)
+                }
+            }
         }
-        advertise()
     }
 
     private func advertise() {
         guard let manager, manager.state == .poweredOn, !bells.isEmpty else { return }
+        hangAgain()
         manager.stopAdvertising()
         manager.startAdvertising([CBAdvertisementDataServiceUUIDsKey: [Self.door] + bells.map { CBUUID(string: $0) }])
     }
@@ -111,6 +136,12 @@ extension Bell: @preconcurrency CBPeripheralManagerDelegate {
         refused = manager.state == .unauthorized
         off = manager.state == .poweredOff || manager.state == .unsupported
         hang()
+    }
+
+    func peripheralManager(_ manager: CBPeripheralManager, didAdd service: CBService, error: Error?) {
+        guard hanging > 0 else { return }
+        hanging -= 1
+        if hanging == 0 { advertise() }
     }
 
     func peripheralManagerDidStartAdvertising(_ manager: CBPeripheralManager, error: Error?) {

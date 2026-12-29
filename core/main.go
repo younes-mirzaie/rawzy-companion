@@ -59,6 +59,7 @@ type screen struct {
 	show             func(view)
 	answers          chan string   // holds one, so that nothing else has to wait until it is taken
 	caller           *phone        // its sync button ended the last wait
+	missed           bool          // the person asked for a sync, but no phone was there yet
 	places           chan string   // a folder chosen for a new phone
 	changed          chan struct{} // holds one when a setting changed that a wait should end for
 
@@ -153,7 +154,7 @@ func (s *screen) wait(v view, d time.Duration) (pressed bool) {
 			return false
 		case <-s.bells.came:
 			pushed := s.bells.take()
-			if later == nil && !pushed.called {
+			if later == nil && !pushed.called && !s.missed {
 				continue // it came near, but syncs only when someone asks
 			}
 			fresh := false
